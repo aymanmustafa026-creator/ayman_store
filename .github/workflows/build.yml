@@ -26,7 +26,7 @@ jobs:
 
       - name: Build APK
         run: |
-          flutter create --org com.aymanpubg --project-name ayman_store .
+          flutter create --org com.aymanpubg --project-name ayman_store --platforms=android .
           sed -i 's/android:label="[^"]*"/android:label="Ayman PUBG"/' android/app/src/main/AndroidManifest.xml
 
           cat << 'DART_EOF' > lib/main.dart
@@ -58,7 +58,7 @@ jobs:
           }
 
           // ============================================================
-          // 1. LOBBY SCREEN (MATCHING SCREENSHOT)
+          // 1. LOBBY SCREEN
           // ============================================================
           class LobbyScreen extends StatefulWidget {
             const LobbyScreen({super.key});
@@ -67,15 +67,12 @@ jobs:
           }
 
           class _LobbyScreenState extends State<LobbyScreen> {
-            int modeIndex = 0;
-
             @override
             Widget build(BuildContext context) {
               return Scaffold(
                 backgroundColor: const Color(0xFF1A1816),
                 body: Stack(
                   children: [
-                    // Full Lobby Arena + Character + Plane + Dog
                     Positioned.fill(
                       child: CustomPaint(
                         painter: LobbyPainter(),
@@ -146,7 +143,7 @@ jobs:
                       ),
                     ),
 
-                    // LEFT TEAM LIST 2/11
+                    // LEFT TEAM LIST
                     Positioned(
                       top: 72, left: 14,
                       child: Column(
@@ -212,7 +209,7 @@ jobs:
                       ),
                     ),
 
-                    // BOTTOM LEFT MODE & BIG YELLOW START BUTTON
+                    // BOTTOM LEFT MODE & START BUTTON
                     Positioned(
                       bottom: 12, left: 14,
                       child: Column(
@@ -234,9 +231,9 @@ jobs:
                                   child: const Icon(Icons.gps_fixed, color: Colors.white, size: 22),
                                 ),
                                 const SizedBox(width: 8),
-                                Column(
+                                const Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: const [
+                                  children: [
                                     Text('TPP 4   |   WOW 2 vs 2', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
                                     SizedBox(height: 2),
                                     Text('M416  UMP45', style: TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
@@ -325,7 +322,6 @@ jobs:
               final w = size.width;
               final h = size.height;
 
-              // Arena sky/wall gradient
               final bgRect = Rect.fromLTWH(0, 0, w, h);
               canvas.drawRect(
                 bgRect,
@@ -338,12 +334,10 @@ jobs:
                   ).createShader(bgRect),
               );
 
-              // Stadium arches & pillars (gold/white)
               final archPaint = Paint()..color = const Color(0x88FFF8E1)..style = PaintingStyle.stroke..strokeWidth = 14;
               canvas.drawArc(Rect.fromLTWH(w * 0.45, -h * 0.15, w * 0.55, h * 0.85), math.pi, math.pi, false, archPaint);
               canvas.drawArc(Rect.fromLTWH(w * 0.52, -h * 0.05, w * 0.42, h * 0.72), math.pi, math.pi, false, Paint()..color = const Color(0x66FFD54F)..style = PaintingStyle.stroke..strokeWidth = 10);
 
-              // Floor stage
               final floorRect = Rect.fromLTWH(0, h * 0.72, w, h * 0.28);
               canvas.drawRect(
                 floorRect,
@@ -353,7 +347,7 @@ jobs:
                   ).createShader(floorRect),
               );
 
-              // Red Jet on Left
+              // Red Jet
               final jetX = w * 0.16;
               final jetY = h * 0.64;
               final jetPaint = Paint()..color = const Color(0xFFC62828);
@@ -373,12 +367,11 @@ jobs:
                   ..close(),
                 Paint()..color = const Color(0xFFE53935),
               );
-              // Jet white nose pattern
               for (int i = 0; i < 5; i++) {
                 canvas.drawCircle(Offset(jetX + 15 + i * 14, jetY + 5 + (i % 2) * 6), 4, Paint()..color = Colors.white70);
               }
 
-              // Golden Trophy behind character
+              // Trophy
               final tx = w * 0.56;
               final ty = h * 0.45;
               canvas.drawRect(Rect.fromLTWH(tx - 10, ty + 26, 20, 8), Paint()..color = const Color(0xFFD4AF37));
@@ -391,144 +384,78 @@ jobs:
                 ..close();
               canvas.drawPath(cup, Paint()..color = const Color(0xFFFFD600));
 
-              // ============ CHARACTER (FEMALE PUBG-STYLE) ============
+              // Character
               final cx = w * 0.49;
-              final gy = h * 0.90; // ground level feet
+              final gy = h * 0.90;
 
-              // Golden light rings around feet
               canvas.drawOval(
                 Rect.fromCenter(center: Offset(cx, gy + 2), width: 160, height: 34),
                 Paint()..color = const Color(0x55FFD600)..style = PaintingStyle.stroke..strokeWidth = 3,
               );
 
-              // Legs (skin)
               final skinPaint = Paint()..color = const Color(0xFFF2C8A2);
-              // Left leg
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 26, gy - 165, 18, 145), const Radius.circular(8)),
-                skinPaint,
-              );
-              // Right leg
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx + 8, gy - 165, 18, 145), const Radius.circular(8)),
-                skinPaint,
-              );
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 26, gy - 165, 18, 145), const Radius.circular(8)), skinPaint);
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx + 8, gy - 165, 18, 145), const Radius.circular(8)), skinPaint);
 
-              // White slide slippers/sandals
               final slipperPaint = Paint()..color = Colors.white;
               canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 30, gy - 24, 24, 14), const Radius.circular(5)), slipperPaint);
               canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx + 6, gy - 24, 24, 14), const Radius.circular(5)), slipperPaint);
               canvas.drawLine(Offset(cx - 26, gy - 20), Offset(cx - 10, gy - 20), Paint()..color = Colors.black26..strokeWidth = 3);
               canvas.drawLine(Offset(cx + 10, gy - 20), Offset(cx + 26, gy - 20), Paint()..color = Colors.black26..strokeWidth = 3);
 
-              // Black Shorts
               final blackCloth = Paint()..color = const Color(0xFF111111);
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 34, gy - 245, 68, 92), const Radius.circular(8)),
-                blackCloth,
-              );
-              // Shorts split line
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 34, gy - 245, 68, 92), const Radius.circular(8)), blackCloth);
               canvas.drawLine(Offset(cx, gy - 180), Offset(cx, gy - 154), Paint()..color = Colors.grey.shade800..strokeWidth = 2);
 
-              // Black T-Shirt
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 38, gy - 365, 76, 130), const Radius.circular(12)),
-                blackCloth,
-              );
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 38, gy - 365, 76, 130), const Radius.circular(12)), blackCloth);
 
-              // Arms (skin) holding rifle
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 58, gy - 350, 20, 48), const Radius.circular(8)),
-                skinPaint,
-              );
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx + 38, gy - 350, 20, 48), const Radius.circular(8)),
-                skinPaint,
-              );
-              // Forearms
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 54, gy - 310, 18, 60), const Radius.circular(8)),
-                skinPaint,
-              );
-              canvas.drawRRect(
-                RRect.fromRectAndRadius(Rect.fromLTWH(cx + 26, gy - 320, 18, 62), const Radius.circular(8)),
-                skinPaint,
-              );
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 58, gy - 350, 20, 48), const Radius.circular(8)), skinPaint);
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx + 38, gy - 350, 20, 48), const Radius.circular(8)), skinPaint);
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 54, gy - 310, 18, 60), const Radius.circular(8)), skinPaint);
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx + 26, gy - 320, 18, 62), const Radius.circular(8)), skinPaint);
 
-              // Neck & Head
               canvas.drawRect(Rect.fromLTWH(cx - 8, gy - 385, 16, 22), skinPaint);
-              canvas.drawOval(
-                Rect.fromCenter(center: Offset(cx, gy - 410), width: 44, height: 52),
-                skinPaint,
-              );
+              canvas.drawOval(Rect.fromCenter(center: Offset(cx, gy - 410), width: 44, height: 52), skinPaint);
 
-              // Hair (black twin tails / pigtails)
               final hairPaint = Paint()..color = const Color(0xFF1A1615);
-              // Top hair cap & bangs
-              canvas.drawArc(
-                Rect.fromCenter(center: Offset(cx, gy - 418), width: 50, height: 46),
-                math.pi, math.pi, true, hairPaint,
-              );
-              // Left pigtail
+              canvas.drawArc(Rect.fromCenter(center: Offset(cx, gy - 418), width: 50, height: 46), math.pi, math.pi, true, hairPaint);
               canvas.drawOval(Rect.fromCenter(center: Offset(cx - 34, gy - 398), width: 22, height: 54), hairPaint);
-              // Right pigtail
               canvas.drawOval(Rect.fromCenter(center: Offset(cx + 34, gy - 398), width: 22, height: 54), hairPaint);
-              // Hair ties (gold/red)
               canvas.drawCircle(Offset(cx - 25, gy - 422), 4.5, Paint()..color = const Color(0xFFD4AF37));
               canvas.drawCircle(Offset(cx + 25, gy - 422), 4.5, Paint()..color = const Color(0xFFD4AF37));
 
-              // Face features (eyes)
               final eyePaint = Paint()..color = const Color(0xFF1A1615);
               canvas.drawCircle(Offset(cx - 9, gy - 408), 2.5, eyePaint);
               canvas.drawCircle(Offset(cx + 9, gy - 408), 2.5, eyePaint);
-              // Small smile
               canvas.drawArc(Rect.fromCenter(center: Offset(cx, gy - 396), width: 10, height: 6), 0.2, 2.7, false, Paint()..color = Colors.redAccent..strokeWidth = 1.5..style = PaintingStyle.stroke);
 
-              // ============ M416 RIFLE (ICE BLUE/SILVER) ============
+              // M416 Rifle
               canvas.save();
               canvas.translate(cx + 2, gy - 315);
               canvas.rotate(-0.28);
               final gunBody = Paint()..color = const Color(0xFF90CAF9);
               final gunDark = Paint()..color = const Color(0xFF37474F);
-              // Stock
               canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-95, -10, 48, 24), const Radius.circular(5)), gunDark);
-              // Receiver / body
               canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-50, -14, 85, 26), const Radius.circular(4)), gunBody);
-              // Magazine
               canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-12, 10, 20, 36), const Radius.circular(4)), gunDark);
-              // Handguard
-              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(35, -11, 55, 20), const Radius.circular(4)), const Color(0xFF64B5F6).let((c) => Paint()..color = c));
-              // Barrel & muzzle
+              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(35, -11, 55, 20), const Radius.circular(4)), Paint()..color = const Color(0xFF64B5F6));
               canvas.drawRect(const Rect.fromLTWH(90, -5, 45, 7), gunDark);
-              // Scope/sight on top
               canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-15, -25, 42, 12), const Radius.circular(3)), gunDark);
               canvas.restore();
 
-              // ============ LITTLE DOG (SHIBA IN BLACK JACKET) ============
+              // Dog
               final dx = cx + 105;
               final dy = gy - 12;
-              // Dog body in black jacket
               canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(dx - 24, dy - 48, 48, 46), const Radius.circular(18)), Paint()..color = const Color(0xFF212121));
-              // Dog head (tan/orange)
               final dogFur = Paint()..color = const Color(0xFFE6A15C);
               canvas.drawCircle(Offset(dx, dy - 70), 26, dogFur);
-              // White cheeks/muzzle
               canvas.drawCircle(Offset(dx - 8, dy - 64), 11, Paint()..color = const Color(0xFFFFF3E0));
               canvas.drawCircle(Offset(dx + 8, dy - 64), 11, Paint()..color = const Color(0xFFFFF3E0));
-              // Ears
-              canvas.drawPath(
-                Path()..moveTo(dx - 22, dy - 86)..lineTo(dx - 26, dy - 110)..lineTo(dx - 8, dy - 92)..close(),
-                dogFur,
-              );
-              canvas.drawPath(
-                Path()..moveTo(dx + 22, dy - 86)..lineTo(dx + 26, dy - 110)..lineTo(dx + 8, dy - 92)..close(),
-                dogFur,
-              );
-              // Dog eyes & nose
+              canvas.drawPath(Path()..moveTo(dx - 22, dy - 86)..lineTo(dx - 26, dy - 110)..lineTo(dx - 8, dy - 92)..close(), dogFur);
+              canvas.drawPath(Path()..moveTo(dx + 22, dy - 86)..lineTo(dx + 26, dy - 110)..lineTo(dx + 8, dy - 92)..close(), dogFur);
               canvas.drawCircle(Offset(dx - 9, dy - 74), 3, Paint()..color = Colors.black);
               canvas.drawCircle(Offset(dx + 9, dy - 74), 3, Paint()..color = Colors.black);
               canvas.drawCircle(Offset(dx, dy - 64), 4, Paint()..color = Colors.black);
-              // Dog paws
               canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(dx - 20, dy - 6, 14, 8), const Radius.circular(4)), Paint()..color = const Color(0xFFFFF3E0));
               canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(dx + 6, dy - 6, 14, 8), const Radius.circular(4)), Paint()..color = const Color(0xFFFFF3E0));
             }
@@ -537,13 +464,8 @@ jobs:
             bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
           }
 
-          // Helper extension for quick color paint
-          extension ColorExt on Color {
-            T let<T>(T Function(Color) fn) => fn(this);
-          }
-
           // ============================================================
-          // 2. MATCH SCREEN (3D THIRD-PERSON BATTLE ROYALE)
+          // 2. MATCH SCREEN
           // ============================================================
           enum WeaponType { m416, ump45, kar98k, shotgun }
 
@@ -613,14 +535,14 @@ jobs:
           };
 
           class Vec3 {
-            double x, y, z; // x right, y up, z forward in world
+            double x, y, z;
             Vec3(this.x, this.y, this.z);
           }
 
           class Box3D {
-            final double x, z; // center
-            final double w, d, h; // width, depth, height
-            final int type; // 0 building, 1 crate, 2 rock/compound
+            final double x, z;
+            final double w, d, h;
+            final int type;
             final Color color;
             Box3D(this.x, this.z, this.w, this.d, this.h, this.type, this.color);
           }
@@ -651,17 +573,17 @@ jobs:
               required this.z,
               required this.weapon,
             })  : y = 0,
-                yaw = 0,
-                maxHp = 100,
-                hp = 100,
-                armor = 35,
-                magAmmo = 30,
-                fireCooldown = 20,
-                reloadTimer = 0,
-                moveAngle = 0,
-                aiTimer = 40,
-                alive = true,
-                flash = false;
+                  yaw = 0,
+                  maxHp = 100,
+                  hp = 100,
+                  armor = 35,
+                  magAmmo = 30,
+                  fireCooldown = 20,
+                  reloadTimer = 0,
+                  moveAngle = 0,
+                  aiTimer = 40,
+                  alive = true,
+                  flash = false;
           }
 
           class LootBox3D {
@@ -696,9 +618,8 @@ jobs:
             final math.Random rnd = math.Random();
             Timer? loop;
 
-            // Player state (world X/Z horizontal, Y vertical)
             double px = 0, py = 0, pz = 0;
-            double pYaw = 0; // radians facing
+            double pYaw = 0;
             double pPitch = 0;
             double pVelY = 0;
             bool isJumping = false;
@@ -706,7 +627,6 @@ jobs:
             bool isProne = false;
             bool isADS = false;
 
-            // Player combat
             double hp = 100;
             double armor = 50;
             int medkits = 2;
@@ -722,13 +642,11 @@ jobs:
             double muzzleFlash = 0;
             double hitMarker = 0;
 
-            // Camera (TPP behind right shoulder)
             Vec3 camPos = Vec3(0, 2.4, -4.2);
             double camYaw = 0;
             double camPitch = 0.05;
             double camFov = 75.0;
 
-            // World entities
             final double worldRadius = 280.0;
             final List<Box3D> boxes = [];
             final List<Tree3D> trees = [];
@@ -738,34 +656,29 @@ jobs:
             final List<DamageFloat3D> dmgFloats = [];
             final List<String> killFeed = [];
 
-            // Zone
             double zoneX = 0, zoneZ = 0, zoneR = 240;
             double targetZoneX = 0, targetZoneZ = 0, targetZoneR = 100;
             int zonePhase = 0;
             int zoneTimer = 0;
             bool zoneShrinking = false;
 
-            // Airdrop
             double? airdropX, airdropZ;
             bool airdropLanded = false;
             bool airdropOpened = false;
             int airdropTimer = 500;
 
-            // Controls
             Offset leftStick = Offset.zero;
             bool leftActive = false;
             Offset rightLookDelta = Offset.zero;
             bool firing = false;
             bool autoRun = false;
 
-            // State
             bool paused = false;
             bool gameOver = false;
             bool victory = false;
             double totalDamage = 0;
             int elapsedSeconds = 0;
 
-            // Screen size for camera projection
             double screenW = 800, screenH = 400;
             double focal = 450;
 
@@ -806,7 +719,6 @@ jobs:
               airdropX = null; airdropZ = null;
               airdropLanded = false; airdropOpened = false; airdropTimer = 450;
 
-              // Generate buildings (Pochinki/PUBG-like compounds)
               final houseColors = [Color(0xFF8D6E63), Color(0xFF795548), Color(0xFF6D4C41)];
               for (int i = 0; i < 28; i++) {
                 double ang = rnd.nextDouble() * math.pi * 2;
@@ -819,7 +731,6 @@ jobs:
                 boxes.add(Box3D(bx, bz, bw, bd, bh, 0, houseColors[i % houseColors.length]));
               }
 
-              // Crates & small cover
               for (int i = 0; i < 45; i++) {
                 double ang = rnd.nextDouble() * math.pi * 2;
                 double dist = 8 + rnd.nextDouble() * 220;
@@ -829,14 +740,12 @@ jobs:
                 boxes.add(Box3D(bx, bz, 2.2, 2.2, 1.6, 1, const Color(0xFFD4AF37)));
               }
 
-              // Trees
               for (int i = 0; i < 65; i++) {
                 double ang = rnd.nextDouble() * math.pi * 2;
                 double dist = 14 + rnd.nextDouble() * 225;
                 trees.add(Tree3D(math.cos(ang) * dist, math.sin(ang) * dist, 1.4, 5.5 + rnd.nextDouble() * 2.5));
               }
 
-              // Bots (15 enemies)
               final botWeapons = [
                 WeaponType.m416,
                 WeaponType.ump45,
@@ -855,7 +764,6 @@ jobs:
                 ));
               }
 
-              // Loots
               final lootKinds = ['med', 'ammo', 'armor', 'm416', 'ump45', 'kar98k', 'shotgun'];
               for (int i = 0; i < 36; i++) {
                 double ang = rnd.nextDouble() * math.pi * 2;
@@ -870,7 +778,6 @@ jobs:
               elapsedSeconds++;
               final gun = kGuns[curWeapon]!;
 
-              // 1. Rotate camera by right swipe
               if (rightLookDelta != Offset.zero) {
                 camYaw += rightLookDelta.dx * 0.0045;
                 camPitch = (camPitch - rightLookDelta.dy * 0.0035).clamp(-0.45, 0.55);
@@ -878,7 +785,6 @@ jobs:
                 rightLookDelta = Offset.zero;
               }
 
-              // 2. Movement from left joystick
               double moveSpeed = isProne ? 2.2 : (isCrouching ? 3.2 : (autoRun ? 6.8 : 5.2));
               if (isADS) moveSpeed *= 0.65;
 
@@ -893,7 +799,6 @@ jobs:
                 _movePlayer(math.cos(camYaw) * moveSpeed * 0.085, math.sin(camYaw) * moveSpeed * 0.085);
               }
 
-              // 3. Jump physics
               if (isJumping) {
                 pVelY -= 0.24;
                 py += pVelY;
@@ -904,7 +809,6 @@ jobs:
                 }
               }
 
-              // 4. Camera position (PUBG Third-Person over-the-shoulder)
               double camDist = isADS ? 2.0 : (isProne ? 3.8 : 3.9);
               double shoulderOffset = isADS ? 0.65 : 1.05;
               double camHeight = (isProne ? 0.65 : (isCrouching ? 1.35 : 2.15)) + py + camPitch * 2.0;
@@ -918,7 +822,6 @@ jobs:
               camPos.y = camHeight;
               camPos.z = pz - backZ * camDist + rightZ * shoulderOffset;
 
-              // 5. Weapon firing
               if (fireTimer > 0) fireTimer--;
               if (hitMarker > 0) hitMarker -= 0.08;
               if (muzzleFlash > 0) muzzleFlash -= 0.14;
@@ -953,20 +856,18 @@ jobs:
                 }
               }
 
-              // 6. Zone shrink logic
               _updateZone();
 
-              // Zone damage to player
               if (_dist2D(px, pz, zoneX, zoneZ) > zoneR && elapsedSeconds % 30 == 0) {
                 hp -= 3;
                 if (hp <= 0) _endMatch(false);
               }
 
-              // 7. Bots update
               _updateBots();
 
-              // 8. Tracers & damage floats
-              for (final t in tracers) { t.life--; }
+              for (final t in tracers) {
+                t.life--;
+              }
               tracers.removeWhere((t) => t.life <= 0);
 
               for (final d in dmgFloats) {
@@ -975,7 +876,6 @@ jobs:
               }
               dmgFloats.removeWhere((d) => d.life <= 0);
 
-              // 9. Loot pickup
               for (final l in loots) {
                 if (l.taken) continue;
                 if (_dist2D(px, pz, l.x, l.z) < 3.2) {
@@ -983,10 +883,8 @@ jobs:
                 }
               }
 
-              // 10. Airdrop
               _updateAirdrop();
 
-              // 11. Check win
               totalAlive = bots.length + 1;
               if (bots.isEmpty && !gameOver) {
                 _endMatch(true);
@@ -999,7 +897,6 @@ jobs:
               double nx = (px + dx).clamp(-worldRadius, worldRadius);
               double nz = (pz + dz).clamp(-worldRadius, worldRadius);
 
-              // Collide with boxes
               for (final b in boxes) {
                 double hw = b.w / 2 + 0.65;
                 double hd = b.d / 2 + 0.65;
@@ -1020,7 +917,6 @@ jobs:
               Vec3 muzzle = Vec3(px + dirX * 1.2, py + (isProne ? 0.35 : (isCrouching ? 1.15 : 1.55)), pz + dirZ * 1.2);
               Vec3 hitPoint = Vec3(muzzle.x + dirX * 45, muzzle.y + aimPitch * 32, muzzle.z + dirZ * 45);
 
-              // Check bots hit along aim ray
               Bot3D? bestBot;
               double bestProj = 999;
               for (final b in bots) {
@@ -1030,7 +926,6 @@ jobs:
                 double dist = math.sqrt(vx * vx + vz * vz);
                 if (dist > 95) continue;
                 double dot = (vx * dirX + vz * dirZ) / (dist + 0.001);
-                // Aim assist cone
                 double cone = isADS ? 0.996 : 0.985;
                 if (dot > cone) {
                   if (dist < bestProj) {
@@ -1131,7 +1026,7 @@ jobs:
             }
 
             void _updateBots() {
-              for (final b in bots) {
+              for (final b in List<Bot3D>.from(bots)) {
                 if (!b.alive) continue;
                 b.flash = false;
                 if (b.fireCooldown > 0) b.fireCooldown--;
@@ -1142,7 +1037,6 @@ jobs:
                   }
                 }
 
-                // Find nearest target (player or another bot)
                 double bestDist = 65.0;
                 bool targetIsPlayer = false;
                 double tx = px, tz = pz;
@@ -1155,7 +1049,7 @@ jobs:
                   targetIsPlayer = true;
                 }
 
-                for (final ob in bots) {
+                for (final ob in List<Bot3D>.from(bots)) {
                   if (ob.id == b.id || !ob.alive) continue;
                   double d = _dist2D(b.x, b.z, ob.x, ob.z);
                   if (d < bestDist) {
@@ -1181,7 +1075,6 @@ jobs:
                     b.x -= math.cos(b.yaw) * 0.10;
                     b.z -= math.sin(b.yaw) * 0.10;
                   }
-                  // Strafe
                   double strafe = b.yaw + math.pi / 2;
                   b.x += math.cos(strafe) * 0.07 * ((b.id % 2 == 0) ? 1 : -1);
                   b.z += math.sin(strafe) * 0.07 * ((b.id % 2 == 0) ? 1 : -1);
@@ -1219,7 +1112,6 @@ jobs:
                     }
                   }
                 } else {
-                  // Roam toward zone
                   b.aiTimer--;
                   if (b.aiTimer <= 0) {
                     b.aiTimer = 90 + rnd.nextInt(90);
@@ -1234,7 +1126,6 @@ jobs:
                   }
                 }
 
-                // Zone damage on bot
                 if (zoneDist > zoneR && elapsedSeconds % 30 == 0) {
                   b.hp -= 6;
                   if (b.hp <= 0) _killBot(b, 'الزون');
@@ -1252,7 +1143,6 @@ jobs:
               killFeed.insert(0, '$killer قضى على Bot#${b.id}');
               if (killFeed.length > 4) killFeed.removeLast();
 
-              // Drop loot
               loots.add(LootBox3D(b.x, b.z, 'ammo'));
               if (rnd.nextBool()) loots.add(LootBox3D(b.x + 1.4, b.z, 'med'));
               bots.remove(b);
@@ -1355,7 +1245,6 @@ jobs:
                 backgroundColor: const Color(0xFF87CEEB),
                 body: Stack(
                   children: [
-                    // ================= 3D WORLD + TPP CHARACTER =================
                     Positioned.fill(
                       child: Listener(
                         behavior: HitTestBehavior.opaque,
@@ -1367,11 +1256,6 @@ jobs:
                             }
                           } else {
                             rightLookDelta = Offset.zero;
-                          }
-                        },
-                        onPointerMove: (e) {
-                          if (e.localPosition.dx < screenW * 0.45 && leftActive) {
-                            // Joystick handled by gesture below as well
                           }
                         },
                         child: CustomPaint(
@@ -1393,7 +1277,6 @@ jobs:
                             airdropX: airdropX,
                             airdropZ: airdropZ,
                             airdropOpened: airdropOpened,
-                            // Player TPP character parameters
                             px: px,
                             py: py,
                             pz: pz,
@@ -1408,7 +1291,6 @@ jobs:
                       ),
                     ),
 
-                    // Right-side swipe area for camera rotation
                     Positioned(
                       right: 0, top: 60, bottom: 110, width: screenW * 0.55,
                       child: GestureDetector(
@@ -1419,7 +1301,6 @@ jobs:
                       ),
                     ),
 
-                    // Left-side virtual joystick
                     Positioned(
                       bottom: 22, left: 22,
                       child: GestureDetector(
@@ -1463,7 +1344,6 @@ jobs:
                       ),
                     ),
 
-                    // Crosshair
                     Center(
                       child: CustomPaint(
                         size: const Size(40, 40),
@@ -1474,7 +1354,6 @@ jobs:
                       ),
                     ),
 
-                    // TOP HUD: Alive + Kills + Zone status
                     Positioned(
                       top: 10, left: screenW * 0.28,
                       child: Row(
@@ -1503,7 +1382,6 @@ jobs:
                       ),
                     ),
 
-                    // Minimap (Top Right)
                     Positioned(
                       top: 10, right: 12,
                       child: CustomPaint(
@@ -1518,7 +1396,6 @@ jobs:
                       ),
                     ),
 
-                    // TOP CENTER PAUSE
                     Positioned(
                       top: 10, left: screenW / 2 - 22,
                       child: IconButton(
@@ -1528,7 +1405,6 @@ jobs:
                       ),
                     ),
 
-                    // KILL FEED (Top Left)
                     Positioned(
                       top: 10, left: 14,
                       child: Column(
@@ -1542,7 +1418,6 @@ jobs:
                       ),
                     ),
 
-                    // HEALTH & ARMOR BARS (Bottom Center)
                     Positioned(
                       bottom: 12, left: screenW * 0.32,
                       child: Column(
@@ -1580,13 +1455,11 @@ jobs:
                       ),
                     ),
 
-                    // PUBG ACTION BUTTONS (Right side)
                     Positioned(
                       bottom: 16, right: 16,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          // Row: Scope ADS + Crouch + Prone + Jump
                           Row(
                             children: [
                               _pubgBtn('سكوب', isADS ? const Color(0xFFFFD600) : Colors.black54, _toggleADS),
@@ -1599,7 +1472,6 @@ jobs:
                             ],
                           ),
                           const SizedBox(height: 10),
-                          // Row: Heal + Reload + Fire
                           Row(
                             children: [
                               _pubgBtn('علاج\n($medkits)', Colors.green.shade700, _useMedkit),
@@ -1626,7 +1498,6 @@ jobs:
                       ),
                     ),
 
-                    // PAUSE OVERLAY
                     if (paused && !gameOver)
                       Container(
                         color: Colors.black54,
@@ -1639,7 +1510,6 @@ jobs:
                         ),
                       ),
 
-                    // GAME OVER OVERLAY
                     if (gameOver)
                       Container(
                         color: Colors.black.withAlpha(205),
@@ -1744,7 +1614,7 @@ jobs:
           }
 
           // ============================================================
-          // 3. 3D PROJECTION PAINTER (TPP WORLD + CHARACTER BACKVIEW)
+          // 3. PAINTERS (3D + MINIMAP + CROSSHAIR)
           // ============================================================
           class CrosshairPainter extends CustomPainter {
             final bool isADS;
@@ -1800,12 +1670,10 @@ jobs:
                     size.height / 2 + wz * scale,
                   );
 
-              // Safe zone circle
               Offset zc = toMap(zoneX, zoneZ);
               canvas.drawCircle(zc, zoneR * scale, Paint()..color = Colors.cyanAccent.withAlpha(40));
               canvas.drawCircle(zc, zoneR * scale, Paint()..color = Colors.cyanAccent..style = PaintingStyle.stroke..strokeWidth = 1.5);
 
-              // Nearby bots
               for (final b in bots) {
                 if ((b.x - px).abs() < 85 && (b.z - pz).abs() < 85) {
                   Offset bp = toMap(b.x, b.z);
@@ -1813,12 +1681,10 @@ jobs:
                 }
               }
 
-              // Airdrop
               if (airdropX != null && !airdropOpened) {
                 canvas.drawCircle(toMap(airdropX!, airdropZ!), 4, Paint()..color = Colors.amber);
               }
 
-              // Player arrow
               Offset pp = toMap(px, pz);
               canvas.save();
               canvas.translate(pp.dx, pp.dy);
@@ -1851,7 +1717,6 @@ jobs:
             final double? airdropX, airdropZ;
             final bool airdropOpened;
 
-            // Player TPP parameters
             final double px, py, pz, pYaw, muzzleFlash;
             final bool isADS, isCrouching, isProne;
             final WeaponType curWeapon;
@@ -1867,20 +1732,19 @@ jobs:
               required this.muzzleFlash, required this.curWeapon,
             });
 
-            // Transform world (wx, wy, wz) to camera space (rx right, ry up, rz depth)
             Vec3 _toCam(double wx, double wy, double wz) {
               double dx = wx - camPos.x;
               double dy = wy - camPos.y;
               double dz = wz - camPos.z;
 
-              double cosY = math.cos(-camYaw);
-              double sinY = math.sin(-camYaw);
-              double rx = dx * cosY - dz * sinY;
-              double rz = dx * sinY + dz * cosY;
+              double cosY = math.cos(camYaw);
+              double sinY = math.sin(camYaw);
+              double rx = -dx * sinY + dz * cosY;
+              double rz = dx * cosY + dz * sinY;
               double ry = dy;
 
-              double cosP = math.cos(-camPitch);
-              double sinP = math.sin(-camPitch);
+              double cosP = math.cos(camPitch);
+              double sinP = math.sin(camPitch);
               double ry2 = ry * cosP - rz * sinP;
               double rz2 = ry * sinP + rz * cosP;
 
@@ -1898,11 +1762,9 @@ jobs:
               final w = size.width;
               final h = size.height;
 
-              // Horizon based on camPitch
               double horizonY = h / 2 + camPitch * focal * 1.1;
               horizonY = horizonY.clamp(h * 0.15, h * 0.85);
 
-              // Sky gradient
               final skyRect = Rect.fromLTWH(0, 0, w, horizonY);
               canvas.drawRect(
                 skyRect,
@@ -1914,7 +1776,6 @@ jobs:
                   ).createShader(skyRect),
               );
 
-              // Ground
               final groundRect = Rect.fromLTWH(0, horizonY, w, h - horizonY);
               canvas.drawRect(
                 groundRect,
@@ -1926,7 +1787,6 @@ jobs:
                   ).createShader(groundRect),
               );
 
-              // Ground grid lines (3D projected)
               final gridPaint = Paint()..color = Colors.white.withAlpha(28)..strokeWidth = 1.2;
               for (int i = -14; i <= 14; i++) {
                 double gx = (camPos.x.round() ~/ 10) * 10.0 + i * 10.0;
@@ -1945,7 +1805,6 @@ jobs:
                 }
               }
 
-              // Blue Zone wall ring (projected segments)
               final zonePaint = Paint()..color = const Color(0x5500E5FF)..strokeWidth = 3;
               int segs = 48;
               for (int i = 0; i < segs; i++) {
@@ -1970,7 +1829,6 @@ jobs:
                 }
               }
 
-              // Collect render items for depth sorting
               final List<Map<String, dynamic>> renderList = [];
 
               for (final b in boxes) {
@@ -1996,7 +1854,6 @@ jobs:
                 if (c.z > 0.8) renderList.add({'type': 'airdrop', 'depth': c.z});
               }
 
-              // Sort far to near
               renderList.sort((a, b) => (b['depth'] as double).compareTo(a['depth'] as double));
 
               for (final item in renderList) {
@@ -2016,7 +1873,6 @@ jobs:
                 }
               }
 
-              // Draw bullet tracers
               for (final tr in tracers) {
                 Vec3 a = _toCam(tr.from.x, tr.from.y, tr.from.z);
                 Vec3 b = _toCam(tr.to.x, tr.to.y, tr.to.z);
@@ -2029,7 +1885,6 @@ jobs:
                 }
               }
 
-              // Draw Floating Damage Numbers
               for (final df in dmgFloats) {
                 Vec3 c = _toCam(df.x, df.y, df.z);
                 if (c.z > 1.0) {
@@ -2049,13 +1904,11 @@ jobs:
                 }
               }
 
-              // ============ DRAW TPP PLAYER CHARACTER (BACK VIEW) ============
               _drawPlayerBackTPP(canvas, size);
             }
 
             void _drawBox3D(Canvas canvas, Size size, Box3D b, double depth) {
               double hw = b.w / 2, hd = b.d / 2, h = b.h;
-              // 8 corners
               List<Vec3> corners = [
                 _toCam(b.x - hw, 0, b.z - hd),
                 _toCam(b.x + hw, 0, b.z - hd),
@@ -2080,7 +1933,7 @@ jobs:
               for (int fIdx = 0; fIdx < faces.length; fIdx++) {
                 final f = faces[fIdx];
                 final pts = f.map((i) => corners[i]).toList();
-                if (pts.any((p) => p.z <= 0.35)) continue; // simple near clip
+                if (pts.any((p) => p.z <= 0.35)) continue;
 
                 double avgZ = pts.fold(0.0, (s, p) => s + p.z) / pts.length;
                 Path path = Path();
@@ -2105,9 +1958,7 @@ jobs:
                     ..style = PaintingStyle.stroke
                     ..strokeWidth = 1,
                 );
-                // Window/door detail on building
                 if (b.type == 0 && fIdx < 4 && avgZ < 65) {
-                  // subtle window line
                   Offset pMid1 = Offset.lerp(_project(pts[0], size), _project(pts[1], size), 0.35)!;
                   Offset pMid2 = Offset.lerp(_project(pts[3], size), _project(pts[2], size), 0.35)!;
                   Offset pMid3 = Offset.lerp(_project(pts[3], size), _project(pts[2], size), 0.65)!;
@@ -2132,12 +1983,10 @@ jobs:
               double trunkW = (t.r * 0.35) * scale;
               double crownR = t.r * scale * 1.1;
 
-              // Trunk
               canvas.drawRect(
                 Rect.fromLTRB(pb.dx - trunkW / 2, pb.dy - (pb.dy - pt.dy) * 0.45, pb.dx + trunkW / 2, pb.dy),
                 Paint()..color = const Color(0xFF5D4037),
               );
-              // Foliage
               Offset crownCenter = Offset(pb.dx, pt.dy + (pb.dy - pt.dy) * 0.28);
               canvas.drawCircle(crownCenter, crownR, Paint()..color = const Color(0xFF2E7D32));
               canvas.drawCircle(crownCenter.translate(-crownR * 0.22, -crownR * 0.18), crownR * 0.65, Paint()..color = const Color(0xFF43A047));
@@ -2152,30 +2001,25 @@ jobs:
               double charH = 1.85 * scale;
               double charW = 0.72 * scale;
 
-              // Shadow
               canvas.drawOval(
                 Rect.fromCenter(center: pb, width: charW * 1.4, height: charW * 0.45),
                 Paint()..color = Colors.black38,
               );
 
               Rect bodyRect = Rect.fromLTRB(pb.dx - charW / 2, pb.dy - charH, pb.dx + charW / 2, pb.dy);
-              // Bot body (enemy red/dark gear)
               canvas.drawRRect(
                 RRect.fromRectAndRadius(bodyRect, Radius.circular(charW * 0.15)),
                 Paint()..color = b.flash ? Colors.white : const Color(0xFFB71C1C),
               );
-              // Helmet/Head
               canvas.drawCircle(
                 Offset(pb.dx, bodyRect.top + charH * 0.15),
                 charW * 0.24,
                 Paint()..color = const Color(0xFF37474F),
               );
-              // Gun
               canvas.drawRect(
                 Rect.fromLTWH(pb.dx - charW * 0.1, bodyRect.top + charH * 0.35, charW * 1.1, charH * 0.08),
                 Paint()..color = Colors.black87,
               );
-              // HP bar above head
               double hpPct = (b.hp / b.maxHp).clamp(0.0, 1.0);
               double barW = math.max(28, charW * 1.1);
               Rect hpBg = Rect.fromLTWH(pb.dx - barW / 2, bodyRect.top - 12, barW, 4.5);
@@ -2207,4 +2051,132 @@ jobs:
               Offset pt = _project(c, size);
               double scale = focal / c.z;
               double s = (1.2 * scale).clamp(18.0, 90.0);
-              // Red/Blue supply crate
+
+              Rect crateRect = Rect.fromCenter(center: pt, width: s, height: s * 0.85);
+              canvas.drawRect(crateRect, Paint()..color = const Color(0xFFC62828));
+              canvas.drawRect(
+                crateRect,
+                Paint()
+                  ..color = const Color(0xFF1565C0)
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 3,
+              );
+              canvas.drawLine(
+                Offset(pt.dx, crateRect.top),
+                Offset(pt.dx, crateRect.top - s * 0.6),
+                Paint()..color = Colors.white70..strokeWidth = 2,
+              );
+              canvas.drawArc(
+                Rect.fromCenter(
+                  center: Offset(pt.dx, crateRect.top - s * 0.55),
+                  width: s * 1.6,
+                  height: s * 0.8,
+                ),
+                math.pi, math.pi, true,
+                Paint()..color = const Color(0xFF42A5F5),
+              );
+              canvas.drawCircle(pt, s * 0.14, Paint()..color = Colors.redAccent.withAlpha(140));
+            }
+
+            void _drawPlayerBackTPP(Canvas canvas, Size size) {
+              Vec3 base = _toCam(px, py, pz);
+              if (base.z <= 0.5) return;
+
+              Offset pb = _project(base, size);
+              double scale = focal / base.z;
+
+              double charH = isProne ? 0.6 * scale : (isCrouching ? 1.2 * scale : 1.75 * scale);
+              double charW = 0.55 * scale;
+
+              double feetY = pb.dy;
+              double headY = feetY - charH;
+
+              canvas.drawOval(
+                Rect.fromCenter(center: Offset(pb.dx, feetY), width: charW * 1.6, height: charW * 0.4),
+                Paint()..color = Colors.black38,
+              );
+
+              final legPaint = Paint()..color = const Color(0xFF111111);
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(pb.dx - charW * 0.35, headY + charH * 0.55, charW * 0.3, charH * 0.45),
+                  Radius.circular(charW * 0.1),
+                ),
+                legPaint,
+              );
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(pb.dx + charW * 0.05, headY + charH * 0.55, charW * 0.3, charH * 0.45),
+                  Radius.circular(charW * 0.1),
+                ),
+                legPaint,
+              );
+
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(pb.dx - charW * 0.45, headY + charH * 0.28, charW * 0.9, charH * 0.35),
+                  Radius.circular(charW * 0.15),
+                ),
+                Paint()..color = const Color(0xFF1A1A1A),
+              );
+
+              canvas.drawCircle(
+                Offset(pb.dx, headY + charH * 0.15),
+                charW * 0.28,
+                Paint()..color = const Color(0xFF2B2B2B),
+              );
+              canvas.drawArc(
+                Rect.fromCircle(center: Offset(pb.dx, headY + charH * 0.15), radius: charW * 0.30),
+                math.pi, math.pi, true,
+                Paint()..color = const Color(0xFF37474F),
+              );
+
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(pb.dx - charW * 0.30, headY + charH * 0.32, charW * 0.6, charH * 0.25),
+                  Radius.circular(charW * 0.08),
+                ),
+                Paint()..color = const Color(0xFF5D4037),
+              );
+
+              Color gunColor = Colors.blueGrey;
+              if (curWeapon == WeaponType.m416) gunColor = const Color(0xFF90CAF9);
+              if (curWeapon == WeaponType.ump45) gunColor = const Color(0xFFFFD54F);
+              if (curWeapon == WeaponType.kar98k) gunColor = const Color(0xFFD4AF37);
+              if (curWeapon == WeaponType.shotgun) gunColor = const Color(0xFFFF8A65);
+
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(
+                  Rect.fromLTWH(pb.dx - charW * 0.05, headY + charH * 0.35, charW * 0.15, charH * 0.55),
+                  Radius.circular(charW * 0.05),
+                ),
+                Paint()..color = gunColor,
+              );
+
+              if (muzzleFlash > 0) {
+                canvas.drawCircle(
+                  Offset(pb.dx + charW * 0.25, headY + charH * 0.40),
+                  charW * 0.35 * muzzleFlash,
+                  Paint()..color = const Color(0xFFFFFF00).withAlpha((255 * muzzleFlash).toInt()),
+                );
+                canvas.drawCircle(
+                  Offset(pb.dx + charW * 0.25, headY + charH * 0.40),
+                  charW * 0.18 * muzzleFlash,
+                  Paint()..color = Colors.white.withAlpha((255 * muzzleFlash).toInt()),
+                );
+              }
+            }
+
+            @override
+            bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+          }
+          DART_EOF
+
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ayman-PUBG-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
