@@ -11,6 +11,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install ImageMagick
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -28,8 +31,20 @@ jobs:
         run: |
           flutter create --org com.aymanstore --project-name ayman_store .
           flutter pub add sqflite path
+          flutter pub add "image_picker:^1.1.2" "path_provider:^2.1.4"
           sed -i 's/android:label="[^"]*"/android:label="Ayman Store"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/><application|' android/app/src/main/AndroidManifest.xml
           mkdir -p lib/screens
+
+          LOGO=$(find . -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.webp" \) | head -n 1)
+          if [ -n "$LOGO" ]; then
+            echo "Using logo: $LOGO"
+            for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
+              dir=${pair%%:*}
+              size=${pair##*:}
+              convert "$LOGO" -resize ${size}x${size}^ -gravity center -extent ${size}x${size} android/app/src/main/res/mipmap-${dir}/ic_launcher.png
+            done
+          fi
 
           cat << 'DART_EOF' > lib/db.dart
           import 'package:path/path.dart';
@@ -46,12 +61,17 @@ jobs:
               final path = join(await getDatabasesPath(), 'stock.db');
               return openDatabase(
                 path,
-                version: 1,
+                version: 2,
                 onCreate: (db, v) async {
-                  await db.execute('CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, buy_price REAL NOT NULL, sell_price REAL NOT NULL, qty REAL NOT NULL DEFAULT 0, min_qty REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)');
+                  await db.execute('CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, buy_price REAL NOT NULL, sell_price REAL NOT NULL, qty REAL NOT NULL DEFAULT 0, min_qty REAL NOT NULL DEFAULT 0, image_path TEXT, created_at TEXT NOT NULL)');
                   await db.execute('CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_price REAL NOT NULL, cost_at_sale REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
                   await db.execute('CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_cost REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
                   await db.execute('CREATE TABLE expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, note TEXT)');
+                },
+                onUpgrade: (db, oldV, newV) async {
+                  if (oldV < 2) {
+                    await db.execute('ALTER TABLE products ADD COLUMN image_path TEXT');
+                  }
                 },
               );
             }
@@ -60,6 +80,7 @@ jobs:
           DART_EOF
 
           cat << 'DART_EOF' > lib/main.dart
+          import 'dart:math' as math;
           import 'package:flutter/material.dart';
           import 'screens/home_screen.dart';
           import 'screens/products_screen.dart';
@@ -67,6 +88,10 @@ jobs:
           import 'screens/purchases_screen.dart';
           import 'screens/expenses_screen.dart';
           import 'screens/reports_screen.dart';
+
+          const Color kGold = Color(0xFFD4AF37);
+          const Color kDark = Color(0xFF0B0B0B);
+          const Color kCard = Color(0xFF171717);
 
           void main() => runApp(const MyApp());
 
@@ -77,7 +102,48 @@ jobs:
               return MaterialApp(
                 title: 'Ayman Store',
                 debugShowCheckedModeBanner: false,
-                theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal), useMaterial3: true),
+                theme: ThemeData(
+                  brightness: Brightness.dark,
+                  useMaterial3: true,
+                  scaffoldBackgroundColor: kDark,
+                  colorScheme: const ColorScheme.dark(
+                    primary: kGold,
+                    secondary: kGold,
+                    surface: kCard,
+                    onPrimary: Colors.black,
+                    onSurface: Colors.white,
+                  ),
+                  appBarTheme: const AppBarTheme(
+                    backgroundColor: Colors.transparent,
+                    foregroundColor: kGold,
+                    elevation: 0,
+                    centerTitle: true,
+                    titleTextStyle: TextStyle(color: kGold, fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  cardTheme: CardTheme(
+                    color: kCard,
+                    elevation: 4,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: kGold.withOpacity(0.25)),
+                    ),
+                  ),
+                  navigationBarTheme: NavigationBarThemeData(
+                    backgroundColor: const Color(0xFF111111),
+                    indicatorColor: kGold.withOpacity(0.25),
+                    labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, color: Colors.white70)),
+                    iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(color: states.contains(WidgetState.selected) ? kGold : Colors.white60)),
+                  ),
+                  inputDecorationTheme: InputDecorationTheme(
+                    labelStyle: const TextStyle(color: Colors.white70),
+                    enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: kGold.withOpacity(0.3)), borderRadius: BorderRadius.circular(12)),
+                    focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: kGold), borderRadius: BorderRadius.circular(12)),
+                  ),
+                  elevatedButtonTheme: ElevatedButtonThemeData(
+                    style: ElevatedButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  ),
+                  floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: kGold, foregroundColor: Colors.black),
+                ),
                 home: const RootPage(),
               );
             }
@@ -97,7 +163,13 @@ jobs:
               return Directionality(
                 textDirection: TextDirection.rtl,
                 child: Scaffold(
-                  body: _pages[_idx],
+                  backgroundColor: kDark,
+                  body: Stack(
+                    children: [
+                      const AnimatedBackground(),
+                      _pages[_idx],
+                    ],
+                  ),
                   bottomNavigationBar: NavigationBar(
                     selectedIndex: _idx,
                     onDestinationSelected: (i) => setState(() => _idx = i),
@@ -111,6 +183,72 @@ jobs:
                     ],
                   ),
                 ),
+              );
+            }
+          }
+
+          class AnimatedBackground extends StatefulWidget {
+            const AnimatedBackground({super.key});
+            @override
+            State<AnimatedBackground> createState() => _AnimatedBackgroundState();
+          }
+
+          class _AnimatedBackgroundState extends State<AnimatedBackground> with SingleTickerProviderStateMixin {
+            late final AnimationController _c;
+            final icons = const [
+              Icons.phone_android,
+              Icons.payments,
+              Icons.inventory_2,
+              Icons.shopping_bag,
+              Icons.trending_up,
+              Icons.receipt_long,
+              Icons.storefront,
+              Icons.attach_money,
+            ];
+            @override
+            void initState() {
+              super.initState();
+              _c = AnimationController(vsync: this, duration: const Duration(seconds: 16))..repeat();
+            }
+            @override
+            void dispose() {
+              _c.dispose();
+              super.dispose();
+            }
+            @override
+            Widget build(BuildContext context) {
+              return AnimatedBuilder(
+                animation: _c,
+                builder: (context, _) {
+                  return LayoutBuilder(
+                    builder: (context, box) {
+                      final w = box.maxWidth;
+                      final h = box.maxHeight;
+                      return IgnorePointer(
+                        child: Stack(
+                          children: List.generate(16, (i) {
+                            final bx = (i * 73.0) % w;
+                            final by = (i * 127.0) % h;
+                            final dx = 22 * math.sin(_c.value * 2 * math.pi + i);
+                            final dy = 30 * math.cos(_c.value * 2 * math.pi + i * 1.3);
+                            return Positioned(
+                              left: bx + dx,
+                              top: by + dy,
+                              child: Transform.rotate(
+                                angle: math.sin(_c.value * 2 * math.pi + i) * 0.3,
+                                child: Icon(
+                                  icons[i % icons.length],
+                                  size: 30.0 + (i % 3) * 12,
+                                  color: kGold.withOpacity(0.10 + (i % 3) * 0.03),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      );
+                    },
+                  );
+                },
               );
             }
           }
@@ -129,7 +267,10 @@ jobs:
           class _HomeScreenState extends State<HomeScreen> {
             Map<String, double> stats = {};
             @override
-            void initState() { super.initState(); _load(); }
+            void initState() {
+              super.initState();
+              _load();
+            }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -165,7 +306,7 @@ jobs:
                     children: [
                       Icon(icon, size: 28, color: color),
                       const SizedBox(height: 6),
-                      Text(title, style: const TextStyle(fontSize: 12)),
+                      Text(title, style: const TextStyle(fontSize: 12, color: Colors.white70)),
                       const SizedBox(height: 4),
                       Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
                     ],
@@ -177,6 +318,7 @@ jobs:
             @override
             Widget build(BuildContext context) {
               return Scaffold(
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('Ayman Store')),
                 body: RefreshIndicator(
                   onRefresh: _load,
@@ -185,12 +327,12 @@ jobs:
                     padding: const EdgeInsets.all(12),
                     childAspectRatio: 1.2,
                     children: [
-                      card('قيمة المخزون', '${stats['inv']?.toStringAsFixed(0) ?? 0} ج', Icons.warehouse, Colors.blue),
-                      card('مبيعات اليوم', '${stats['today']?.toStringAsFixed(0) ?? 0} ج', Icons.today, Colors.orange),
-                      card('مبيعات الشهر', '${stats['month']?.toStringAsFixed(0) ?? 0} ج', Icons.calendar_month, Colors.teal),
-                      card('صافي الربح', '${stats['profit']?.toStringAsFixed(0) ?? 0} ج', Icons.trending_up, (stats['profit'] ?? 0) >= 0 ? Colors.green : Colors.red),
-                      card('نسبة الربح', '${stats['ratio']?.toStringAsFixed(1) ?? 0}%', Icons.percent, Colors.purple),
-                      card('مصروفات الشهر', '${stats['expenses']?.toStringAsFixed(0) ?? 0} ج', Icons.payments, Colors.red),
+                      card('قيمة المخزون', '${stats['inv']?.toStringAsFixed(0) ?? 0} ج', Icons.warehouse, const Color(0xFFD4AF37)),
+                      card('مبيعات اليوم', '${stats['today']?.toStringAsFixed(0) ?? 0} ج', Icons.today, const Color(0xFFF5D76E)),
+                      card('مبيعات الشهر', '${stats['month']?.toStringAsFixed(0) ?? 0} ج', Icons.calendar_month, const Color(0xFFFFE082)),
+                      card('صافي الربح', '${stats['profit']?.toStringAsFixed(0) ?? 0} ج', Icons.trending_up, (stats['profit'] ?? 0) >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
+                      card('نسبة الربح', '${stats['ratio']?.toStringAsFixed(1) ?? 0}%', Icons.percent, const Color(0xFFD4AF37)),
+                      card('مصروفات الشهر', '${stats['expenses']?.toStringAsFixed(0) ?? 0} ج', Icons.payments, const Color(0xFFFF5252)),
                     ],
                   ),
                 ),
@@ -200,7 +342,10 @@ jobs:
           DART_EOF
 
           cat << 'DART_EOF' > lib/screens/products_screen.dart
+          import 'dart:io';
           import 'package:flutter/material.dart';
+          import 'package:image_picker/image_picker.dart';
+          import 'package:path_provider/path_provider.dart';
           import '../db.dart';
 
           class ProductsScreen extends StatefulWidget {
@@ -212,7 +357,10 @@ jobs:
           class _ProductsScreenState extends State<ProductsScreen> {
             List<Map<String, dynamic>> items = [];
             @override
-            void initState() { super.initState(); _load(); }
+            void initState() {
+              super.initState();
+              _load();
+            }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -226,46 +374,73 @@ jobs:
               final sellCtrl = TextEditingController(text: p?['sell_price']?.toString() ?? '');
               final qtyCtrl = TextEditingController(text: p?['qty']?.toString() ?? '0');
               final minCtrl = TextEditingController(text: p?['min_qty']?.toString() ?? '0');
+              String? imagePath = p?['image_path'] as String?;
+
               await showDialog(
                 context: context,
-                builder: (_) => AlertDialog(
-                  title: Text(p == null ? 'إضافة صنف' : 'تعديل صنف'),
-                  content: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'الاسم')),
-                        TextField(controller: buyCtrl, decoration: const InputDecoration(labelText: 'سعر الشراء'), keyboardType: TextInputType.number),
-                        TextField(controller: sellCtrl, decoration: const InputDecoration(labelText: 'سعر البيع'), keyboardType: TextInputType.number),
-                        if (p == null) TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية الافتتاحية'), keyboardType: TextInputType.number),
-                        TextField(controller: minCtrl, decoration: const InputDecoration(labelText: 'حد التنبيه'), keyboardType: TextInputType.number),
-                      ],
+                builder: (dialogContext) => StatefulBuilder(
+                  builder: (context, setDialogState) => AlertDialog(
+                    backgroundColor: const Color(0xFF171717),
+                    title: Text(p == null ? 'إضافة صنف' : 'تعديل صنف', style: const TextStyle(color: Color(0xFFD4AF37))),
+                    content: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (imagePath != null && File(imagePath!).existsSync())
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: Image.file(File(imagePath!), width: 90, height: 90, fit: BoxFit.cover),
+                              ),
+                            ),
+                          TextButton.icon(
+                            onPressed: () async {
+                              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
+                              if (picked == null) return;
+                              final dir = await getApplicationDocumentsDirectory();
+                              final ext = picked.path.split('.').last;
+                              final newPath = '${dir.path}/prod_${DateTime.now().millisecondsSinceEpoch}.$ext';
+                              await File(picked.path).copy(newPath);
+                              setDialogState(() => imagePath = newPath);
+                            },
+                            icon: const Icon(Icons.photo_library, color: Color(0xFFD4AF37)),
+                            label: const Text('اختيار صورة', style: TextStyle(color: Color(0xFFD4AF37))),
+                          ),
+                          TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'الاسم')),
+                          TextField(controller: buyCtrl, decoration: const InputDecoration(labelText: 'سعر الشراء'), keyboardType: TextInputType.number),
+                          TextField(controller: sellCtrl, decoration: const InputDecoration(labelText: 'سعر البيع'), keyboardType: TextInputType.number),
+                          if (p == null) TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية الافتتاحية'), keyboardType: TextInputType.number),
+                          TextField(controller: minCtrl, decoration: const InputDecoration(labelText: 'حد التنبيه'), keyboardType: TextInputType.number),
+                        ],
+                      ),
                     ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+                      ElevatedButton(
+                        onPressed: () async {
+                          final db = await DB.database;
+                          final data = {
+                            'name': nameCtrl.text.trim(),
+                            'buy_price': double.tryParse(buyCtrl.text) ?? 0,
+                            'sell_price': double.tryParse(sellCtrl.text) ?? 0,
+                            'min_qty': double.tryParse(minCtrl.text) ?? 0,
+                            'image_path': imagePath,
+                          };
+                          if (p == null) {
+                            data['qty'] = double.tryParse(qtyCtrl.text) ?? 0;
+                            data['created_at'] = DB.now();
+                            await db.insert('products', data);
+                          } else {
+                            await db.update('products', data, where: 'id=?', whereArgs: [p['id']]);
+                          }
+                          if (mounted) Navigator.pop(dialogContext);
+                          _load();
+                        },
+                        child: const Text('حفظ'),
+                      ),
+                    ],
                   ),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
-                    ElevatedButton(
-                      onPressed: () async {
-                        final db = await DB.database;
-                        final data = {
-                          'name': nameCtrl.text.trim(),
-                          'buy_price': double.tryParse(buyCtrl.text) ?? 0,
-                          'sell_price': double.tryParse(sellCtrl.text) ?? 0,
-                          'min_qty': double.tryParse(minCtrl.text) ?? 0,
-                        };
-                        if (p == null) {
-                          data['qty'] = double.tryParse(qtyCtrl.text) ?? 0;
-                          data['created_at'] = DB.now();
-                          await db.insert('products', data);
-                        } else {
-                          await db.update('products', data, where: 'id=?', whereArgs: [p['id']]);
-                        }
-                        if (mounted) Navigator.pop(context);
-                        _load();
-                      },
-                      child: const Text('حفظ'),
-                    ),
-                  ],
                 ),
               );
             }
@@ -273,27 +448,43 @@ jobs:
             @override
             Widget build(BuildContext context) {
               return Scaffold(
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('البضاعة')),
                 floatingActionButton: FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
                 body: items.isEmpty
-                    ? const Center(child: Text('لا توجد أصناف'))
+                    ? const Center(child: Text('لا توجد أصناف', style: TextStyle(color: Colors.white70)))
                     : ListView.builder(
                         itemCount: items.length,
                         itemBuilder: (_, i) {
                           final p = items[i];
                           final low = (p['qty'] as num) <= (p['min_qty'] as num);
+                          final img = p['image_path'] as String?;
+                          final hasImg = img != null && File(img).existsSync();
                           return ListTile(
-                            leading: Icon(low ? Icons.warning : Icons.inventory, color: low ? Colors.red : Colors.teal),
-                            title: Text(p['name']),
-                            subtitle: Text('شراء: ${p['buy_price']} | بيع: ${p['sell_price']} | كمية: ${p['qty']}'),
+                            leading: ClipOval(
+                              child: hasImg
+                                  ? Image.file(File(img!), width: 46, height: 46, fit: BoxFit.cover)
+                                  : Container(
+                                      width: 46,
+                                      height: 46,
+                                      color: (low ? Colors.red : const Color(0xFFD4AF37)).withOpacity(0.18),
+                                      child: Icon(low ? Icons.warning : Icons.inventory, color: low ? Colors.redAccent : const Color(0xFFD4AF37)),
+                                    ),
+                            ),
+                            title: Text(p['name'], style: const TextStyle(color: Colors.white)),
+                            subtitle: Text('شراء: ${p['buy_price']} | بيع: ${p['sell_price']} | كمية: ${p['qty']}', style: const TextStyle(color: Colors.white60)),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconButton(icon: const Icon(Icons.edit), onPressed: () => _edit(p)),
+                                IconButton(icon: const Icon(Icons.edit, color: Color(0xFFD4AF37)), onPressed: () => _edit(p)),
                                 IconButton(
-                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  icon: const Icon(Icons.delete, color: Colors.redAccent),
                                   onPressed: () async {
                                     final db = await DB.database;
+                                    if (img != null) {
+                                      final f = File(img);
+                                      if (f.existsSync()) await f.delete();
+                                    }
                                     await db.delete('products', where: 'id=?', whereArgs: [p['id']]);
                                     _load();
                                   },
@@ -325,7 +516,10 @@ jobs:
             final priceCtrl = TextEditingController();
 
             @override
-            void initState() { super.initState(); _load(); }
+            void initState() {
+              super.initState();
+              _load();
+            }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -361,6 +555,7 @@ jobs:
             @override
             Widget build(BuildContext context) {
               return Scaffold(
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('بيع سريع')),
                 body: Padding(
                   padding: const EdgeInsets.all(16),
@@ -370,7 +565,10 @@ jobs:
                         value: selected,
                         decoration: const InputDecoration(labelText: 'اختر الصنف'),
                         items: products.map((p) => DropdownMenuItem(value: p, child: Text('${p['name']} (متاح: ${p['qty']})'))).toList(),
-                        onChanged: (v) => setState(() { selected = v; priceCtrl.text = v?['sell_price']?.toString() ?? ''; }),
+                        onChanged: (v) => setState(() {
+                          selected = v;
+                          priceCtrl.text = v?['sell_price']?.toString() ?? '';
+                        }),
                       ),
                       const SizedBox(height: 12),
                       TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
@@ -403,7 +601,10 @@ jobs:
             final costCtrl = TextEditingController();
 
             @override
-            void initState() { super.initState(); _load(); }
+            void initState() {
+              super.initState();
+              _load();
+            }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -434,6 +635,7 @@ jobs:
             @override
             Widget build(BuildContext context) {
               return Scaffold(
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('مشتريات')),
                 body: Padding(
                   padding: const EdgeInsets.all(16),
@@ -443,7 +645,10 @@ jobs:
                         value: selected,
                         decoration: const InputDecoration(labelText: 'اختر الصنف'),
                         items: products.map((p) => DropdownMenuItem(value: p, child: Text(p['name']))).toList(),
-                        onChanged: (v) => setState(() { selected = v; costCtrl.text = v?['buy_price']?.toString() ?? ''; }),
+                        onChanged: (v) => setState(() {
+                          selected = v;
+                          costCtrl.text = v?['buy_price']?.toString() ?? '';
+                        }),
                       ),
                       const SizedBox(height: 12),
                       TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
@@ -472,7 +677,10 @@ jobs:
           class _ExpensesScreenState extends State<ExpensesScreen> {
             List<Map<String, dynamic>> items = [];
             @override
-            void initState() { super.initState(); _load(); }
+            void initState() {
+              super.initState();
+              _load();
+            }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -485,8 +693,9 @@ jobs:
               final amountCtrl = TextEditingController();
               await showDialog(
                 context: context,
-                builder: (_) => AlertDialog(
-                  title: const Text('إضافة مصروف'),
+                builder: (dialogContext) => AlertDialog(
+                  backgroundColor: const Color(0xFF171717),
+                  title: const Text('إضافة مصروف', style: TextStyle(color: Color(0xFFD4AF37))),
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -495,14 +704,14 @@ jobs:
                     ],
                   ),
                   actions: [
-                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+                    TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
                     ElevatedButton(
                       onPressed: () async {
                         final amount = double.tryParse(amountCtrl.text) ?? 0;
                         if (amount <= 0) return;
                         final db = await DB.database;
                         await db.insert('expenses', {'title': titleCtrl.text.trim(), 'amount': amount, 'date': DB.now()});
-                        if (mounted) Navigator.pop(context);
+                        if (mounted) Navigator.pop(dialogContext);
                         _load();
                       },
                       child: const Text('حفظ'),
@@ -515,19 +724,20 @@ jobs:
             @override
             Widget build(BuildContext context) {
               return Scaffold(
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('المصروفات')),
                 floatingActionButton: FloatingActionButton(onPressed: _add, child: const Icon(Icons.add)),
                 body: items.isEmpty
-                    ? const Center(child: Text('لا توجد مصروفات'))
+                    ? const Center(child: Text('لا توجد مصروفات', style: TextStyle(color: Colors.white70)))
                     : ListView.builder(
                         itemCount: items.length,
                         itemBuilder: (_, i) {
                           final e = items[i];
                           return ListTile(
-                            leading: const Icon(Icons.payments, color: Colors.red),
-                            title: Text(e['title']),
-                            subtitle: Text((e['date'] as String).substring(0, 10)),
-                            trailing: Text('${e['amount']} ج', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
+                            leading: const Icon(Icons.payments, color: Colors.redAccent),
+                            title: Text(e['title'], style: const TextStyle(color: Colors.white)),
+                            subtitle: Text((e['date'] as String).substring(0, 10), style: const TextStyle(color: Colors.white60)),
+                            trailing: Text('${e['amount']} ج', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
                           );
                         },
                       ),
@@ -549,7 +759,10 @@ jobs:
           class _ReportsScreenState extends State<ReportsScreen> {
             Map<String, double> r = {};
             @override
-            void initState() { super.initState(); _load(); }
+            void initState() {
+              super.initState();
+              _load();
+            }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -581,8 +794,8 @@ jobs:
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(label, style: const TextStyle(fontSize: 16)),
-                    Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color ?? Colors.black87)),
+                    Text(label, style: const TextStyle(fontSize: 16, color: Colors.white70)),
+                    Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color ?? Colors.white)),
                   ],
                 ),
               );
@@ -592,20 +805,21 @@ jobs:
             Widget build(BuildContext context) {
               final net = r['net'] ?? 0;
               return Scaffold(
+                backgroundColor: Colors.transparent,
                 appBar: AppBar(title: const Text('التقارير')),
                 body: ListView(
                   children: [
                     row('إجمالي المبيعات', '${(r['sales'] ?? 0).toStringAsFixed(2)} ج'),
-                    const Divider(),
-                    row('تكلفة البضاعة المباعة', '${(r['cogs'] ?? 0).toStringAsFixed(2)} ج'),
-                    row('الربح الإجمالي', '${(r['gross'] ?? 0).toStringAsFixed(2)} ج', color: Colors.green),
-                    const Divider(),
-                    row('إجمالي المصروفات', '${(r['expenses'] ?? 0).toStringAsFixed(2)} ج', color: Colors.red),
-                    const Divider(),
-                    row('صافي الربح', '${net.toStringAsFixed(2)} ج', color: net >= 0 ? Colors.green : Colors.red),
-                    row('نسبة الربح', '${(r['ratio'] ?? 0).toStringAsFixed(1)}%', color: Colors.purple),
-                    const Divider(),
-                    row('قيمة المخزون الحالية', '${(r['inv'] ?? 0).toStringAsFixed(2)} ج', color: Colors.blue),
+                    const Divider(color: Colors.white24),
+                    row('تكلفة البضاعة المباعة', '${(r['cogs'] ?? 0).toStringAsFixed(2)} ج', color: Colors.white70),
+                    row('الربح الإجمالي', '${(r['gross'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFF9CCC65)),
+                    const Divider(color: Colors.white24),
+                    row('إجمالي المصروفات', '${(r['expenses'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFFF5252)),
+                    const Divider(color: Colors.white24),
+                    row('صافي الربح', '${net.toStringAsFixed(2)} ج', color: net >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
+                    row('نسبة الربح', '${(r['ratio'] ?? 0).toStringAsFixed(1)}%', color: const Color(0xFFD4AF37)),
+                    const Divider(color: Colors.white24),
+                    row('قيمة المخزون الحالية', '${(r['inv'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFD4AF37)),
                   ],
                 ),
               );
