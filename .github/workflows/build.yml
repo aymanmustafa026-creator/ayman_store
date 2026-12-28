@@ -1,0 +1,622 @@
+name: Build Ayman Store APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: 'stable'
+          cache: true
+
+      - name: Build APK
+        run: |
+          flutter create --org com.aymanstore --project-name ayman_store .
+          flutter pub add sqflite path
+          sed -i 's/android:label="[^"]*"/android:label="Ayman Store"/' android/app/src/main/AndroidManifest.xml
+          mkdir -p lib/screens
+
+          cat << 'DART_EOF' > lib/db.dart
+          import 'package:path/path.dart';
+          import 'package:sqflite/sqflite.dart';
+
+          class DB {
+            static Database? _db;
+            static Future<Database> get database async {
+              if (_db != null) return _db!;
+              _db = await _init();
+              return _db!;
+            }
+            static Future<Database> _init() async {
+              final path = join(await getDatabasesPath(), 'stock.db');
+              return openDatabase(
+                path,
+                version: 1,
+                onCreate: (db, v) async {
+                  await db.execute('CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, buy_price REAL NOT NULL, sell_price REAL NOT NULL, qty REAL NOT NULL DEFAULT 0, min_qty REAL NOT NULL DEFAULT 0, created_at TEXT NOT NULL)');
+                  await db.execute('CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_price REAL NOT NULL, cost_at_sale REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
+                  await db.execute('CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_cost REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
+                  await db.execute('CREATE TABLE expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, note TEXT)');
+                },
+              );
+            }
+            static String now() => DateTime.now().toIso8601String();
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/main.dart
+          import 'package:flutter/material.dart';
+          import 'screens/home_screen.dart';
+          import 'screens/products_screen.dart';
+          import 'screens/sell_screen.dart';
+          import 'screens/purchases_screen.dart';
+          import 'screens/expenses_screen.dart';
+          import 'screens/reports_screen.dart';
+
+          void main() => runApp(const MyApp());
+
+          class MyApp extends StatelessWidget {
+            const MyApp({super.key});
+            @override
+            Widget build(BuildContext context) {
+              return MaterialApp(
+                title: 'Ayman Store',
+                debugShowCheckedModeBanner: false,
+                theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal), useMaterial3: true),
+                home: const RootPage(),
+              );
+            }
+          }
+
+          class RootPage extends StatefulWidget {
+            const RootPage({super.key});
+            @override
+            State<RootPage> createState() => _RootPageState();
+          }
+
+          class _RootPageState extends State<RootPage> {
+            int _idx = 0;
+            final _pages = const [HomeScreen(), ProductsScreen(), SellScreen(), PurchasesScreen(), ExpensesScreen(), ReportsScreen()];
+            @override
+            Widget build(BuildContext context) {
+              return Directionality(
+                textDirection: TextDirection.rtl,
+                child: Scaffold(
+                  body: _pages[_idx],
+                  bottomNavigationBar: NavigationBar(
+                    selectedIndex: _idx,
+                    onDestinationSelected: (i) => setState(() => _idx = i),
+                    destinations: const [
+                      NavigationDestination(icon: Icon(Icons.dashboard), label: 'الرئيسية'),
+                      NavigationDestination(icon: Icon(Icons.inventory_2), label: 'البضاعة'),
+                      NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'بيع'),
+                      NavigationDestination(icon: Icon(Icons.local_shipping), label: 'مشتريات'),
+                      NavigationDestination(icon: Icon(Icons.payments), label: 'مصروفات'),
+                      NavigationDestination(icon: Icon(Icons.bar_chart), label: 'تقارير'),
+                    ],
+                  ),
+                ),
+              );
+            }
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/screens/home_screen.dart
+          import 'package:flutter/material.dart';
+          import '../db.dart';
+
+          class HomeScreen extends StatefulWidget {
+            const HomeScreen({super.key});
+            @override
+            State<HomeScreen> createState() => _HomeScreenState();
+          }
+
+          class _HomeScreenState extends State<HomeScreen> {
+            Map<String, double> stats = {};
+            @override
+            void initState() { super.initState(); _load(); }
+
+            Future<void> _load() async {
+              final db = await DB.database;
+              final inv = await db.rawQuery('SELECT COALESCE(SUM(qty * buy_price),0) AS v FROM products');
+              final today = DateTime.now().toIso8601String().substring(0, 10);
+              final month = today.substring(0, 7);
+              final todaySales = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$today%'");
+              final monthSales = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$month%'");
+              final monthProfit = await db.rawQuery("SELECT COALESCE(SUM((unit_price - cost_at_sale) * qty),0) AS v FROM sales WHERE date LIKE '$month%'");
+              final monthExpenses = await db.rawQuery("SELECT COALESCE(SUM(amount),0) AS v FROM expenses WHERE date LIKE '$month%'");
+              final ms = (monthSales.first['v'] as num).toDouble();
+              final mp = (monthProfit.first['v'] as num).toDouble();
+              final me = (monthExpenses.first['v'] as num).toDouble();
+              final net = mp - me;
+              setState(() {
+                stats = {
+                  'inv': (inv.first['v'] as num).toDouble(),
+                  'today': (todaySales.first['v'] as num).toDouble(),
+                  'month': ms,
+                  'profit': net,
+                  'ratio': ms > 0 ? (net / ms) * 100 : 0.0,
+                  'expenses': me,
+                };
+              });
+            }
+
+            Widget card(String title, String value, IconData icon, Color color) {
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, size: 28, color: color),
+                      const SizedBox(height: 6),
+                      Text(title, style: const TextStyle(fontSize: 12)),
+                      const SizedBox(height: 4),
+                      Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('Ayman Store')),
+                body: RefreshIndicator(
+                  onRefresh: _load,
+                  child: GridView.count(
+                    crossAxisCount: 2,
+                    padding: const EdgeInsets.all(12),
+                    childAspectRatio: 1.2,
+                    children: [
+                      card('قيمة المخزون', '${stats['inv']?.toStringAsFixed(0) ?? 0} ج', Icons.warehouse, Colors.blue),
+                      card('مبيعات اليوم', '${stats['today']?.toStringAsFixed(0) ?? 0} ج', Icons.today, Colors.orange),
+                      card('مبيعات الشهر', '${stats['month']?.toStringAsFixed(0) ?? 0} ج', Icons.calendar_month, Colors.teal),
+                      card('صافي الربح', '${stats['profit']?.toStringAsFixed(0) ?? 0} ج', Icons.trending_up, (stats['profit'] ?? 0) >= 0 ? Colors.green : Colors.red),
+                      card('نسبة الربح', '${stats['ratio']?.toStringAsFixed(1) ?? 0}%', Icons.percent, Colors.purple),
+                      card('مصروفات الشهر', '${stats['expenses']?.toStringAsFixed(0) ?? 0} ج', Icons.payments, Colors.red),
+                    ],
+                  ),
+                ),
+              );
+            }
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/screens/products_screen.dart
+          import 'package:flutter/material.dart';
+          import '../db.dart';
+
+          class ProductsScreen extends StatefulWidget {
+            const ProductsScreen({super.key});
+            @override
+            State<ProductsScreen> createState() => _ProductsScreenState();
+          }
+
+          class _ProductsScreenState extends State<ProductsScreen> {
+            List<Map<String, dynamic>> items = [];
+            @override
+            void initState() { super.initState(); _load(); }
+
+            Future<void> _load() async {
+              final db = await DB.database;
+              items = await db.query('products', orderBy: 'name');
+              setState(() {});
+            }
+
+            Future<void> _edit([Map<String, dynamic>? p]) async {
+              final nameCtrl = TextEditingController(text: p?['name'] ?? '');
+              final buyCtrl = TextEditingController(text: p?['buy_price']?.toString() ?? '');
+              final sellCtrl = TextEditingController(text: p?['sell_price']?.toString() ?? '');
+              final qtyCtrl = TextEditingController(text: p?['qty']?.toString() ?? '0');
+              final minCtrl = TextEditingController(text: p?['min_qty']?.toString() ?? '0');
+              await showDialog(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: Text(p == null ? 'إضافة صنف' : 'تعديل صنف'),
+                  content: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'الاسم')),
+                        TextField(controller: buyCtrl, decoration: const InputDecoration(labelText: 'سعر الشراء'), keyboardType: TextInputType.number),
+                        TextField(controller: sellCtrl, decoration: const InputDecoration(labelText: 'سعر البيع'), keyboardType: TextInputType.number),
+                        if (p == null) TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية الافتتاحية'), keyboardType: TextInputType.number),
+                        TextField(controller: minCtrl, decoration: const InputDecoration(labelText: 'حد التنبيه'), keyboardType: TextInputType.number),
+                      ],
+                    ),
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final db = await DB.database;
+                        final data = {
+                          'name': nameCtrl.text.trim(),
+                          'buy_price': double.tryParse(buyCtrl.text) ?? 0,
+                          'sell_price': double.tryParse(sellCtrl.text) ?? 0,
+                          'min_qty': double.tryParse(minCtrl.text) ?? 0,
+                        };
+                        if (p == null) {
+                          data['qty'] = double.tryParse(qtyCtrl.text) ?? 0;
+                          data['created_at'] = DB.now();
+                          await db.insert('products', data);
+                        } else {
+                          await db.update('products', data, where: 'id=?', whereArgs: [p['id']]);
+                        }
+                        if (mounted) Navigator.pop(context);
+                        _load();
+                      },
+                      child: const Text('حفظ'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('البضاعة')),
+                floatingActionButton: FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
+                body: items.isEmpty
+                    ? const Center(child: Text('لا توجد أصناف'))
+                    : ListView.builder(
+                        itemCount: items.length,
+                        itemBuilder: (_, i) {
+                          final p = items[i];
+                          final low = (p['qty'] as num) <= (p['min_qty'] as num);
+                          return ListTile(
+                            leading: Icon(low ? Icons.warning : Icons.inventory, color: low ? Colors.red : Colors.teal),
+                            title: Text(p['name']),
+                            subtitle: Text('شراء: ${p['buy_price']} | بيع: ${p['sell_price']} | كمية: ${p['qty']}'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(icon: const Icon(Icons.edit), onPressed: () => _edit(p)),
+                                IconButton(
+                                  icon: const Icon(Icons.delete, color: Colors.red),
+                                  onPressed: () async {
+                                    final db = await DB.database;
+                                    await db.delete('products', where: 'id=?', whereArgs: [p['id']]);
+                                    _load();
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+              );
+            }
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/screens/sell_screen.dart
+          import 'package:flutter/material.dart';
+          import '../db.dart';
+
+          class SellScreen extends StatefulWidget {
+            const SellScreen({super.key});
+            @override
+            State<SellScreen> createState() => _SellScreenState();
+          }
+
+          class _SellScreenState extends State<SellScreen> {
+            List<Map<String, dynamic>> products = [];
+            Map<String, dynamic>? selected;
+            final qtyCtrl = TextEditingController();
+            final priceCtrl = TextEditingController();
+
+            @override
+            void initState() { super.initState(); _load(); }
+
+            Future<void> _load() async {
+              final db = await DB.database;
+              products = await db.query('products', where: 'qty > 0', orderBy: 'name');
+              setState(() {});
+            }
+
+            Future<void> _sell() async {
+              if (selected == null) return;
+              final qty = double.tryParse(qtyCtrl.text) ?? 0;
+              if (qty <= 0) return;
+              final price = double.tryParse(priceCtrl.text) ?? (selected!['sell_price'] as num).toDouble();
+              if (qty > (selected!['qty'] as num).toDouble()) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الكمية أكبر من المخزون')));
+                return;
+              }
+              final db = await DB.database;
+              await db.insert('sales', {
+                'product_id': selected!['id'],
+                'qty': qty,
+                'unit_price': price,
+                'cost_at_sale': selected!['buy_price'],
+                'total': qty * price,
+                'date': DB.now(),
+              });
+              await db.rawUpdate('UPDATE products SET qty = qty - ? WHERE id = ?', [qty, selected!['id']]);
+              qtyCtrl.clear();
+              priceCtrl.clear();
+              setState(() => selected = null);
+              _load();
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('بيع سريع')),
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      DropdownButtonFormField<Map<String, dynamic>>(
+                        value: selected,
+                        decoration: const InputDecoration(labelText: 'اختر الصنف'),
+                        items: products.map((p) => DropdownMenuItem(value: p, child: Text('${p['name']} (متاح: ${p['qty']})'))).toList(),
+                        onChanged: (v) => setState(() { selected = v; priceCtrl.text = v?['sell_price']?.toString() ?? ''; }),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
+                      const SizedBox(height: 12),
+                      TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر البيع')),
+                      const SizedBox(height: 24),
+                      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _sell, icon: const Icon(Icons.check), label: const Text('تسجيل البيع'))),
+                    ],
+                  ),
+                ),
+              );
+            }
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/screens/purchases_screen.dart
+          import 'package:flutter/material.dart';
+          import '../db.dart';
+
+          class PurchasesScreen extends StatefulWidget {
+            const PurchasesScreen({super.key});
+            @override
+            State<PurchasesScreen> createState() => _PurchasesScreenState();
+          }
+
+          class _PurchasesScreenState extends State<PurchasesScreen> {
+            List<Map<String, dynamic>> products = [];
+            Map<String, dynamic>? selected;
+            final qtyCtrl = TextEditingController();
+            final costCtrl = TextEditingController();
+
+            @override
+            void initState() { super.initState(); _load(); }
+
+            Future<void> _load() async {
+              final db = await DB.database;
+              products = await db.query('products', orderBy: 'name');
+              setState(() {});
+            }
+
+            Future<void> _add() async {
+              if (selected == null) return;
+              final qty = double.tryParse(qtyCtrl.text) ?? 0;
+              if (qty <= 0) return;
+              final cost = double.tryParse(costCtrl.text) ?? (selected!['buy_price'] as num).toDouble();
+              final db = await DB.database;
+              await db.insert('purchases', {
+                'product_id': selected!['id'],
+                'qty': qty,
+                'unit_cost': cost,
+                'total': qty * cost,
+                'date': DB.now(),
+              });
+              await db.rawUpdate('UPDATE products SET qty = qty + ?, buy_price = ? WHERE id = ?', [qty, cost, selected!['id']]);
+              qtyCtrl.clear();
+              costCtrl.clear();
+              setState(() => selected = null);
+              _load();
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('مشتريات')),
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      DropdownButtonFormField<Map<String, dynamic>>(
+                        value: selected,
+                        decoration: const InputDecoration(labelText: 'اختر الصنف'),
+                        items: products.map((p) => DropdownMenuItem(value: p, child: Text(p['name']))).toList(),
+                        onChanged: (v) => setState(() { selected = v; costCtrl.text = v?['buy_price']?.toString() ?? ''; }),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
+                      const SizedBox(height: 12),
+                      TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الشراء للوحدة')),
+                      const SizedBox(height: 24),
+                      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('إضافة للمخزون'))),
+                    ],
+                  ),
+                ),
+              );
+            }
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/screens/expenses_screen.dart
+          import 'package:flutter/material.dart';
+          import '../db.dart';
+
+          class ExpensesScreen extends StatefulWidget {
+            const ExpensesScreen({super.key});
+            @override
+            State<ExpensesScreen> createState() => _ExpensesScreenState();
+          }
+
+          class _ExpensesScreenState extends State<ExpensesScreen> {
+            List<Map<String, dynamic>> items = [];
+            @override
+            void initState() { super.initState(); _load(); }
+
+            Future<void> _load() async {
+              final db = await DB.database;
+              items = await db.query('expenses', orderBy: 'date DESC');
+              setState(() {});
+            }
+
+            Future<void> _add() async {
+              final titleCtrl = TextEditingController();
+              final amountCtrl = TextEditingController();
+              await showDialog(
+                context: context,
+                builder: (_) => AlertDialog(
+                  title: const Text('إضافة مصروف'),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'البيان')),
+                      TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المبلغ')),
+                    ],
+                  ),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+                    ElevatedButton(
+                      onPressed: () async {
+                        final amount = double.tryParse(amountCtrl.text) ?? 0;
+                        if (amount <= 0) return;
+                        final db = await DB.database;
+                        await db.insert('expenses', {'title': titleCtrl.text.trim(), 'amount': amount, 'date': DB.now()});
+                        if (mounted) Navigator.pop(context);
+                        _load();
+                      },
+                      child: const Text('حفظ'),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              return Scaffold(
+                appBar: AppBar(title: const Text('المصروفات')),
+                floatingActionButton: FloatingActionButton(onPressed: _add, child: const Icon(Icons.add)),
+                body: items.isEmpty
+                    ? const Center(child: Text('لا توجد مصروفات'))
+                    : ListView.builder(
+                        itemCount: items.length,
+                        itemBuilder: (_, i) {
+                          final e = items[i];
+                          return ListTile(
+                            leading: const Icon(Icons.payments, color: Colors.red),
+                            title: Text(e['title']),
+                            subtitle: Text((e['date'] as String).substring(0, 10)),
+                            trailing: Text('${e['amount']} ج', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
+                          );
+                        },
+                      ),
+              );
+            }
+          }
+          DART_EOF
+
+          cat << 'DART_EOF' > lib/screens/reports_screen.dart
+          import 'package:flutter/material.dart';
+          import '../db.dart';
+
+          class ReportsScreen extends StatefulWidget {
+            const ReportsScreen({super.key});
+            @override
+            State<ReportsScreen> createState() => _ReportsScreenState();
+          }
+
+          class _ReportsScreenState extends State<ReportsScreen> {
+            Map<String, double> r = {};
+            @override
+            void initState() { super.initState(); _load(); }
+
+            Future<void> _load() async {
+              final db = await DB.database;
+              final sales = await db.rawQuery('SELECT COALESCE(SUM(total),0) AS v FROM sales');
+              final cogs = await db.rawQuery('SELECT COALESCE(SUM(cost_at_sale * qty),0) AS v FROM sales');
+              final gross = await db.rawQuery('SELECT COALESCE(SUM((unit_price - cost_at_sale) * qty),0) AS v FROM sales');
+              final exp = await db.rawQuery('SELECT COALESCE(SUM(amount),0) AS v FROM expenses');
+              final inv = await db.rawQuery('SELECT COALESCE(SUM(qty * buy_price),0) AS v FROM products');
+              final s = (sales.first['v'] as num).toDouble();
+              final g = (gross.first['v'] as num).toDouble();
+              final e = (exp.first['v'] as num).toDouble();
+              final net = g - e;
+              setState(() {
+                r = {
+                  'sales': s,
+                  'cogs': (cogs.first['v'] as num).toDouble(),
+                  'gross': g,
+                  'expenses': e,
+                  'net': net,
+                  'ratio': s > 0 ? (net / s) * 100 : 0,
+                  'inv': (inv.first['v'] as num).toDouble(),
+                };
+              });
+            }
+
+            Widget row(String label, String value, {Color? color}) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(label, style: const TextStyle(fontSize: 16)),
+                    Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color ?? Colors.black87)),
+                  ],
+                ),
+              );
+            }
+
+            @override
+            Widget build(BuildContext context) {
+              final net = r['net'] ?? 0;
+              return Scaffold(
+                appBar: AppBar(title: const Text('التقارير')),
+                body: ListView(
+                  children: [
+                    row('إجمالي المبيعات', '${(r['sales'] ?? 0).toStringAsFixed(2)} ج'),
+                    const Divider(),
+                    row('تكلفة البضاعة المباعة', '${(r['cogs'] ?? 0).toStringAsFixed(2)} ج'),
+                    row('الربح الإجمالي', '${(r['gross'] ?? 0).toStringAsFixed(2)} ج', color: Colors.green),
+                    const Divider(),
+                    row('إجمالي المصروفات', '${(r['expenses'] ?? 0).toStringAsFixed(2)} ج', color: Colors.red),
+                    const Divider(),
+                    row('صافي الربح', '${net.toStringAsFixed(2)} ج', color: net >= 0 ? Colors.green : Colors.red),
+                    row('نسبة الربح', '${(r['ratio'] ?? 0).toStringAsFixed(1)}%', color: Colors.purple),
+                    const Divider(),
+                    row('قيمة المخزون الحالية', '${(r['inv'] ?? 0).toStringAsFixed(2)} ج', color: Colors.blue),
+                  ],
+                ),
+              );
+            }
+          }
+          DART_EOF
+
+          flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ayman-Store-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
