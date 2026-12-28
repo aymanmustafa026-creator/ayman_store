@@ -34,21 +34,17 @@ jobs:
           sed -i 's/android:label="[^"]*"/android:label="Ayman Store"/' android/app/src/main/AndroidManifest.xml
           mkdir -p lib/screens
 
-          # --- إصلاح مشكلة توافق image_picker مع Android SDK 36 ---
-          # 1. ترقية Android Gradle Plugin (AGP) إلى 8.9.1
-          sed -i 's/id "com.android.application" version ".*"/id "com.android.application" version "8.9.1" apply false/' android/settings.gradle
-          sed -i 's/id "com.android.application" version ".*"/id "com.android.application" version "8.9.1" apply false/' android/settings.gradle.kts 2>/dev/null || true
-
+          # --- إعدادات Gradle لـ Flutter 3.29 (Kotlin DSL) ---
+          # 1. ترقية AGP إلى 8.9.1 في ملف settings.gradle.kts
+          sed -i 's/id("com.android.application") version "[^"]*"/id("com.android.application") version "8.9.1"/' android/settings.gradle.kts
           # 2. ترقية Gradle wrapper إلى 8.9.1
           sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.9.1-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
-
-          # 3. رفع compileSdk إلى 36 في ملف build.gradle
-          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle
-          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle
-          sed -i 's/compileSdk = .*/compileSdk = 36/' android/app/build.gradle
-          sed -i 's/compileSdkVersion .*/compileSdkVersion 36/' android/app/build.gradle
-
-          # 4. تنظيف الكاش قبل البناء
+          # 3. رفع compileSdk إلى 36 في build.gradle.kts
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts
+          sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle.kts
+          sed -i 's/compileSdk = .*/compileSdk = 36/' android/app/build.gradle.kts
+          sed -i 's/compileSdkVersion .*/compileSdkVersion 36/' android/app/build.gradle.kts
+          # 4. تنظيف الكاش وإعادة الجلب
           flutter clean
           flutter pub get
           # ---------------------------------------------------------
