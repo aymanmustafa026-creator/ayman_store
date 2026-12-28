@@ -36,7 +36,6 @@ jobs:
 
           LOGO=$(find . -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.webp" \) | head -n 1)
           if [ -n "$LOGO" ]; then
-            echo "Using logo: $LOGO"
             for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
               dir=${pair%%:*}
               size=${pair##*:}
@@ -59,21 +58,41 @@ jobs:
               final path = join(await getDatabasesPath(), 'stock.db');
               return openDatabase(
                 path,
-                version: 2,
+                version: 3,
                 onCreate: (db, v) async {
                   await db.execute('CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, buy_price REAL NOT NULL, sell_price REAL NOT NULL, qty REAL NOT NULL DEFAULT 0, min_qty REAL NOT NULL DEFAULT 0, image_path TEXT, created_at TEXT NOT NULL)');
-                  await db.execute('CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_price REAL NOT NULL, cost_at_sale REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
+                  await db.execute('CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_price REAL NOT NULL, cost_at_sale REAL NOT NULL, total REAL NOT NULL, payment_method TEXT DEFAULT "كاش", paid REAL DEFAULT 0, date TEXT NOT NULL)');
                   await db.execute('CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_cost REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
                   await db.execute('CREATE TABLE expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, note TEXT)');
+                  await db.execute('CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)');
                 },
                 onUpgrade: (db, oldV, newV) async {
                   if (oldV < 2) {
                     await db.execute('ALTER TABLE products ADD COLUMN image_path TEXT');
                   }
+                  if (oldV < 3) {
+                    await db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT)');
+                    try {
+                      await db.execute('ALTER TABLE sales ADD COLUMN payment_method TEXT DEFAULT "كاش"');
+                      await db.execute('ALTER TABLE sales ADD COLUMN paid REAL DEFAULT 0');
+                    } catch (_) {}
+                  }
                 },
               );
             }
             static String now() => DateTime.now().toIso8601String();
+
+            static Future<String?> getSetting(String key) async {
+              final db = await database;
+              final res = await db.query('settings', where: 'key=?', whereArgs: [key]);
+              if (res.isEmpty) return null;
+              return res.first['value'] as String?;
+            }
+
+            static Future<void> setSetting(String key, String value) async {
+              final db = await database;
+              await db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
+            }
           }
           DART_EOF
 
@@ -104,42 +123,23 @@ jobs:
                   brightness: Brightness.dark,
                   useMaterial3: true,
                   scaffoldBackgroundColor: kDark,
-                  colorScheme: const ColorScheme.dark(
-                    primary: kGold,
-                    secondary: kGold,
-                    surface: kCard,
-                    onPrimary: Colors.black,
-                    onSurface: Colors.white,
-                  ),
-                  appBarTheme: const AppBarTheme(
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: kGold,
-                    elevation: 0,
-                    centerTitle: true,
-                    titleTextStyle: TextStyle(color: kGold, fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                  cardTheme: CardThemeData(
-                    color: kCard,
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: kGold.withOpacity(0.25)),
-                    ),
-                  ),
+                  colorScheme: const ColorScheme.dark(primary: kGold, secondary: kGold, surface: kCard, onPrimary: Colors.black, onSurface: Colors.white),
+                  appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, foregroundColor: kGold, elevation: 0, centerTitle: true, titleTextStyle: TextStyle(color: kGold, fontSize: 20, fontWeight: FontWeight.bold)),
+                  cardTheme: CardThemeData(color: kCard, elevation: 4, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: kGold))),
                   navigationBarTheme: NavigationBarThemeData(
                     backgroundColor: const Color(0xFF111111),
                     indicatorColor: kGold.withOpacity(0.25),
                     labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, color: Colors.white70)),
-                    iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(color: states.contains(WidgetState.selected) ? kGold : Colors.white60)),
+                    iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? kGold : Colors.white60)),
                   ),
                   inputDecorationTheme: InputDecorationTheme(
+                    filled: true,
+                    fillColor: const Color(0xFF161616),
                     labelStyle: const TextStyle(color: Colors.white70),
-                    enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: kGold.withOpacity(0.3)), borderRadius: BorderRadius.circular(12)),
+                    enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: kGold.withOpacity(0.4)), borderRadius: BorderRadius.circular(12)),
                     focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: kGold), borderRadius: BorderRadius.circular(12)),
                   ),
-                  elevatedButtonTheme: ElevatedButtonThemeData(
-                    style: ElevatedButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                  ),
+                  elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(backgroundColor: kGold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)))),
                   floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: kGold, foregroundColor: Colors.black),
                 ),
                 home: const RootPage(),
@@ -155,19 +155,25 @@ jobs:
 
           class _RootPageState extends State<RootPage> {
             int _idx = 0;
-            final _pages = const [HomeScreen(), ProductsScreen(), SellScreen(), PurchasesScreen(), ExpensesScreen(), ReportsScreen()];
+
+            Widget _currentPage() {
+              switch (_idx) {
+                case 0: return const HomeScreen();
+                case 1: return const ProductsScreen();
+                case 2: return const SellScreen();
+                case 3: return const PurchasesScreen();
+                case 4: return const ExpensesScreen();
+                default: return const ReportsScreen();
+              }
+            }
+
             @override
             Widget build(BuildContext context) {
               return Directionality(
                 textDirection: TextDirection.rtl,
                 child: Scaffold(
                   backgroundColor: kDark,
-                  body: Stack(
-                    children: [
-                      const AnimatedBackground(),
-                      _pages[_idx],
-                    ],
-                  ),
+                  body: Stack(children: [const AnimatedBackground(), _currentPage()]),
                   bottomNavigationBar: NavigationBar(
                     selectedIndex: _idx,
                     onDestinationSelected: (i) => setState(() => _idx = i),
@@ -193,68 +199,50 @@ jobs:
 
           class _AnimatedBackgroundState extends State<AnimatedBackground> with SingleTickerProviderStateMixin {
             late final AnimationController _c;
-            final icons = const [
-              Icons.phone_android,
-              Icons.payments,
-              Icons.inventory_2,
-              Icons.shopping_bag,
-              Icons.trending_up,
-              Icons.receipt_long,
-              Icons.storefront,
-              Icons.attach_money,
-            ];
+            final icons = const [Icons.phone_android, Icons.payments, Icons.inventory_2, Icons.shopping_bag, Icons.trending_up, Icons.receipt_long, Icons.storefront, Icons.attach_money];
             @override
             void initState() {
               super.initState();
               _c = AnimationController(vsync: this, duration: const Duration(seconds: 16))..repeat();
             }
             @override
-            void dispose() {
-              _c.dispose();
-              super.dispose();
-            }
+            void dispose() { _c.dispose(); super.dispose(); }
             @override
             Widget build(BuildContext context) {
               return AnimatedBuilder(
                 animation: _c,
-                builder: (context, _) {
-                  return LayoutBuilder(
-                    builder: (context, box) {
-                      final w = box.maxWidth;
-                      final h = box.maxHeight;
-                      return IgnorePointer(
-                        child: Stack(
-                          children: List.generate(16, (i) {
-                            final bx = (i * 73.0) % w;
-                            final by = (i * 127.0) % h;
-                            final dx = 22 * math.sin(_c.value * 2 * math.pi + i);
-                            final dy = 30 * math.cos(_c.value * 2 * math.pi + i * 1.3);
-                            return Positioned(
-                              left: bx + dx,
-                              top: by + dy,
-                              child: Transform.rotate(
-                                angle: math.sin(_c.value * 2 * math.pi + i) * 0.3,
-                                child: Icon(
-                                  icons[i % icons.length],
-                                  size: 30.0 + (i % 3) * 12,
-                                  color: kGold.withOpacity(0.10 + (i % 3) * 0.03),
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                      );
-                    },
-                  );
-                },
+                builder: (_, __) => LayoutBuilder(
+                  builder: (_, box) => IgnorePointer(
+                    child: Stack(
+                      children: List.generate(16, (i) {
+                        final bx = (i * 73.0) % box.maxWidth;
+                        final by = (i * 127.0) % box.maxHeight;
+                        final dx = 22 * math.sin(_c.value * 2 * math.pi + i);
+                        final dy = 30 * math.cos(_c.value * 2 * math.pi + i * 1.3);
+                        return Positioned(
+                          left: bx + dx,
+                          top: by + dy,
+                          child: Transform.rotate(
+                            angle: math.sin(_c.value * 2 * math.pi + i) * 0.3,
+                            child: Icon(icons[i % icons.length], size: 30.0 + (i % 3) * 12, color: kGold.withOpacity(0.10 + (i % 3) * 0.03)),
+                          ),
+                        );
+                      }),
+                    ),
+                  ),
+                ),
               );
             }
           }
           DART_EOF
 
           cat << 'DART_EOF' > lib/screens/home_screen.dart
+          import 'dart:io';
           import 'package:flutter/material.dart';
+          import 'package:image_picker/image_picker.dart';
+          import 'package:path_provider/path_provider.dart';
           import '../db.dart';
+          import '../main.dart';
 
           class HomeScreen extends StatefulWidget {
             const HomeScreen({super.key});
@@ -265,37 +253,78 @@ jobs:
           class _HomeScreenState extends State<HomeScreen> {
             Map<String, double> stats = {};
             @override
-            void initState() {
-              super.initState();
-              _load();
-            }
+            void initState() { super.initState(); _load(); }
 
             Future<void> _load() async {
               final db = await DB.database;
               final inv = await db.rawQuery('SELECT COALESCE(SUM(qty * buy_price),0) AS v FROM products');
               final today = DateTime.now().toIso8601String().substring(0, 10);
               final month = today.substring(0, 7);
-              final todaySales = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$today%'");
-              final monthSales = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$month%'");
-              final monthProfit = await db.rawQuery("SELECT COALESCE(SUM((unit_price - cost_at_sale) * qty),0) AS v FROM sales WHERE date LIKE '$month%'");
-              final monthExpenses = await db.rawQuery("SELECT COALESCE(SUM(amount),0) AS v FROM expenses WHERE date LIKE '$month%'");
-              final ms = (monthSales.first['v'] as num).toDouble();
-              final mp = (monthProfit.first['v'] as num).toDouble();
-              final me = (monthExpenses.first['v'] as num).toDouble();
-              final net = mp - me;
+              final ts = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$today%'");
+              final ms = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$month%'");
+              final mp = await db.rawQuery("SELECT COALESCE(SUM((unit_price - cost_at_sale) * qty),0) AS v FROM sales WHERE date LIKE '$month%'");
+              final me = await db.rawQuery("SELECT COALESCE(SUM(amount),0) AS v FROM expenses WHERE date LIKE '$month%'");
+              final mS = (ms.first['v'] as num).toDouble();
+              final mP = (mp.first['v'] as num).toDouble();
+              final mE = (me.first['v'] as num).toDouble();
+              final net = mP - mE;
               setState(() {
                 stats = {
                   'inv': (inv.first['v'] as num).toDouble(),
-                  'today': (todaySales.first['v'] as num).toDouble(),
-                  'month': ms,
+                  'today': (ts.first['v'] as num).toDouble(),
+                  'month': mS,
                   'profit': net,
-                  'ratio': ms > 0 ? (net / ms) * 100 : 0.0,
-                  'expenses': me,
+                  'ratio': mS > 0 ? (net / mS) * 100 : 0.0,
+                  'expenses': mE,
                 };
               });
             }
 
-            Widget card(String title, String value, IconData icon, Color color) {
+            Future<void> _openQrSettings() async {
+              String? qrPath = await DB.getSetting('qr_image');
+              if (!mounted) return;
+              await showDialog(
+                context: context,
+                builder: (ctx) => StatefulBuilder(
+                  builder: (ctx, setD) => AlertDialog(
+                    backgroundColor: kCard,
+                    title: const Text('QR الحساب البنكي', style: TextStyle(color: kGold)),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (qrPath != null && File(qrPath).existsSync())
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            color: Colors.white,
+                            child: Image.file(File(qrPath), width: 180, height: 180, fit: BoxFit.contain),
+                          )
+                        else
+                          const Text('لم يتم حفظ صورة QR بعد', style: TextStyle(color: Colors.white70)),
+                        const SizedBox(height: 12),
+                        ElevatedButton.icon(
+                          onPressed: () async {
+                            final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90);
+                            if (picked == null) return;
+                            final dir = await getApplicationDocumentsDirectory();
+                            final newPath = '${dir.path}/bank_qr.jpg';
+                            await File(picked.path).copy(newPath);
+                            await DB.setSetting('qr_image', newPath);
+                            setD(() => qrPath = newPath);
+                          },
+                          icon: const Icon(Icons.qr_code_2),
+                          label: const Text('اختيار صورة QR من المعرض'),
+                        ),
+                      ],
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إغلاق')),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            Widget _card(String title, String value, IconData icon, Color color) {
               return Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -317,7 +346,13 @@ jobs:
             Widget build(BuildContext context) {
               return Scaffold(
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(title: const Text('Ayman Store')),
+                appBar: AppBar(
+                  title: const Text('Ayman Store'),
+                  actions: [
+                    IconButton(icon: const Icon(Icons.qr_code_2, color: kGold), tooltip: 'QR الحساب البنكي', onPressed: _openQrSettings),
+                    IconButton(icon: const Icon(Icons.refresh), onPressed: _load),
+                  ],
+                ),
                 body: RefreshIndicator(
                   onRefresh: _load,
                   child: GridView.count(
@@ -325,12 +360,12 @@ jobs:
                     padding: const EdgeInsets.all(12),
                     childAspectRatio: 1.2,
                     children: [
-                      card('قيمة المخزون', '${stats['inv']?.toStringAsFixed(0) ?? 0} ج', Icons.warehouse, const Color(0xFFD4AF37)),
-                      card('مبيعات اليوم', '${stats['today']?.toStringAsFixed(0) ?? 0} ج', Icons.today, const Color(0xFFF5D76E)),
-                      card('مبيعات الشهر', '${stats['month']?.toStringAsFixed(0) ?? 0} ج', Icons.calendar_month, const Color(0xFFFFE082)),
-                      card('صافي الربح', '${stats['profit']?.toStringAsFixed(0) ?? 0} ج', Icons.trending_up, (stats['profit'] ?? 0) >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
-                      card('نسبة الربح', '${stats['ratio']?.toStringAsFixed(1) ?? 0}%', Icons.percent, const Color(0xFFD4AF37)),
-                      card('مصروفات الشهر', '${stats['expenses']?.toStringAsFixed(0) ?? 0} ج', Icons.payments, const Color(0xFFFF5252)),
+                      _card('قيمة المخزون', '${stats['inv']?.toStringAsFixed(0) ?? 0} ج', Icons.warehouse, kGold),
+                      _card('مبيعات اليوم', '${stats['today']?.toStringAsFixed(0) ?? 0} ج', Icons.today, const Color(0xFFF5D76E)),
+                      _card('مبيعات الشهر', '${stats['month']?.toStringAsFixed(0) ?? 0} ج', Icons.calendar_month, const Color(0xFFFFE082)),
+                      _card('صافي الربح', '${stats['profit']?.toStringAsFixed(0) ?? 0} ج', Icons.trending_up, (stats['profit'] ?? 0) >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
+                      _card('نسبة الربح', '${stats['ratio']?.toStringAsFixed(1) ?? 0}%', Icons.percent, kGold),
+                      _card('مصروفات الشهر', '${stats['expenses']?.toStringAsFixed(0) ?? 0} ج', Icons.payments, const Color(0xFFFF5252)),
                     ],
                   ),
                 ),
@@ -345,6 +380,7 @@ jobs:
           import 'package:image_picker/image_picker.dart';
           import 'package:path_provider/path_provider.dart';
           import '../db.dart';
+          import '../main.dart';
 
           class ProductsScreen extends StatefulWidget {
             const ProductsScreen({super.key});
@@ -355,10 +391,7 @@ jobs:
           class _ProductsScreenState extends State<ProductsScreen> {
             List<Map<String, dynamic>> items = [];
             @override
-            void initState() {
-              super.initState();
-              _load();
-            }
+            void initState() { super.initState(); _load(); }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -370,7 +403,7 @@ jobs:
               final nameCtrl = TextEditingController(text: p?['name'] ?? '');
               final buyCtrl = TextEditingController(text: p?['buy_price']?.toString() ?? '');
               final sellCtrl = TextEditingController(text: p?['sell_price']?.toString() ?? '');
-              final qtyCtrl = TextEditingController(text: p?['qty']?.toString() ?? '0');
+              final qtyCtrl = TextEditingController(text: p?['qty']?.toString() ?? '1');
               final minCtrl = TextEditingController(text: p?['min_qty']?.toString() ?? '0');
               String? imagePath = p?['image_path'] as String?;
 
@@ -378,8 +411,8 @@ jobs:
                 context: context,
                 builder: (dialogContext) => StatefulBuilder(
                   builder: (context, setDialogState) => AlertDialog(
-                    backgroundColor: const Color(0xFF171717),
-                    title: Text(p == null ? 'إضافة صنف' : 'تعديل صنف', style: const TextStyle(color: Color(0xFFD4AF37))),
+                    backgroundColor: kCard,
+                    title: Text(p == null ? 'إضافة صنف' : 'تعديل صنف', style: const TextStyle(color: kGold)),
                     content: SingleChildScrollView(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -387,10 +420,7 @@ jobs:
                           if (imagePath != null && File(imagePath!).existsSync())
                             Padding(
                               padding: const EdgeInsets.only(bottom: 8),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.file(File(imagePath!), width: 90, height: 90, fit: BoxFit.cover),
-                              ),
+                              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.file(File(imagePath!), width: 90, height: 90, fit: BoxFit.cover)),
                             ),
                           TextButton.icon(
                             onPressed: () async {
@@ -402,13 +432,13 @@ jobs:
                               await File(picked.path).copy(newPath);
                               setDialogState(() => imagePath = newPath);
                             },
-                            icon: const Icon(Icons.photo_library, color: Color(0xFFD4AF37)),
-                            label: const Text('اختيار صورة', style: TextStyle(color: Color(0xFFD4AF37))),
+                            icon: const Icon(Icons.photo_library, color: kGold),
+                            label: const Text('اختيار صورة', style: TextStyle(color: kGold)),
                           ),
                           TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'الاسم')),
                           TextField(controller: buyCtrl, decoration: const InputDecoration(labelText: 'سعر الشراء'), keyboardType: TextInputType.number),
                           TextField(controller: sellCtrl, decoration: const InputDecoration(labelText: 'سعر البيع'), keyboardType: TextInputType.number),
-                          if (p == null) TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية الافتتاحية'), keyboardType: TextInputType.number),
+                          TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية بالمخزون'), keyboardType: TextInputType.number),
                           TextField(controller: minCtrl, decoration: const InputDecoration(labelText: 'حد التنبيه'), keyboardType: TextInputType.number),
                         ],
                       ),
@@ -422,11 +452,11 @@ jobs:
                             'name': nameCtrl.text.trim(),
                             'buy_price': double.tryParse(buyCtrl.text) ?? 0,
                             'sell_price': double.tryParse(sellCtrl.text) ?? 0,
+                            'qty': double.tryParse(qtyCtrl.text) ?? 0,
                             'min_qty': double.tryParse(minCtrl.text) ?? 0,
                             'image_path': imagePath,
                           };
                           if (p == null) {
-                            data['qty'] = double.tryParse(qtyCtrl.text) ?? 0;
                             data['created_at'] = DB.now();
                             await db.insert('products', data);
                           } else {
@@ -447,10 +477,10 @@ jobs:
             Widget build(BuildContext context) {
               return Scaffold(
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(title: const Text('البضاعة')),
+                appBar: AppBar(title: const Text('البضاعة'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)]),
                 floatingActionButton: FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
                 body: items.isEmpty
-                    ? const Center(child: Text('لا توجد أصناف', style: TextStyle(color: Colors.white70)))
+                    ? const Center(child: Text('لا توجد أصناف — اضغط + لإضافة صنف', style: TextStyle(color: Colors.white70)))
                     : ListView.builder(
                         itemCount: items.length,
                         itemBuilder: (_, i) {
@@ -462,19 +492,14 @@ jobs:
                             leading: ClipOval(
                               child: hasImg
                                   ? Image.file(File(img!), width: 46, height: 46, fit: BoxFit.cover)
-                                  : Container(
-                                      width: 46,
-                                      height: 46,
-                                      color: (low ? Colors.red : const Color(0xFFD4AF37)).withOpacity(0.18),
-                                      child: Icon(low ? Icons.warning : Icons.inventory, color: low ? Colors.redAccent : const Color(0xFFD4AF37)),
-                                    ),
+                                  : Container(width: 46, height: 46, color: (low ? Colors.red : kGold).withOpacity(0.18), child: Icon(low ? Icons.warning : Icons.inventory, color: low ? Colors.redAccent : kGold)),
                             ),
                             title: Text(p['name'], style: const TextStyle(color: Colors.white)),
                             subtitle: Text('شراء: ${p['buy_price']} | بيع: ${p['sell_price']} | كمية: ${p['qty']}', style: const TextStyle(color: Colors.white60)),
                             trailing: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                IconButton(icon: const Icon(Icons.edit, color: Color(0xFFD4AF37)), onPressed: () => _edit(p)),
+                                IconButton(icon: const Icon(Icons.edit, color: kGold), onPressed: () => _edit(p)),
                                 IconButton(
                                   icon: const Icon(Icons.delete, color: Colors.redAccent),
                                   onPressed: () async {
@@ -498,8 +523,12 @@ jobs:
           DART_EOF
 
           cat << 'DART_EOF' > lib/screens/sell_screen.dart
+          import 'dart:io';
           import 'package:flutter/material.dart';
+          import 'package:image_picker/image_picker.dart';
+          import 'package:path_provider/path_provider.dart';
           import '../db.dart';
+          import '../main.dart';
 
           class SellScreen extends StatefulWidget {
             const SellScreen({super.key});
@@ -509,71 +538,278 @@ jobs:
 
           class _SellScreenState extends State<SellScreen> {
             List<Map<String, dynamic>> products = [];
-            Map<String, dynamic>? selected;
-            final qtyCtrl = TextEditingController();
+            int? selectedId;
+            String paymentMethod = 'كاش';
+            bool transferConfirmed = false;
+            String? qrPath;
+            final qtyCtrl = TextEditingController(text: '1');
             final priceCtrl = TextEditingController();
+            final paidCtrl = TextEditingController();
+
+            Map<String, dynamic>? get selected {
+              for (final p in products) {
+                if (p['id'] == selectedId) return p;
+              }
+              return null;
+            }
+
+            double get qty => double.tryParse(qtyCtrl.text.trim()) ?? 0;
+            double get unitPrice => double.tryParse(priceCtrl.text.trim()) ?? 0;
+            double get total => qty * unitPrice;
+            double get paid => double.tryParse(paidCtrl.text.trim()) ?? 0;
 
             @override
             void initState() {
               super.initState();
+              qtyCtrl.addListener(_refresh);
+              priceCtrl.addListener(_refresh);
+              paidCtrl.addListener(_refresh);
               _load();
+            }
+
+            void _refresh() { if (mounted) setState(() {}); }
+
+            @override
+            void dispose() {
+              qtyCtrl.dispose();
+              priceCtrl.dispose();
+              paidCtrl.dispose();
+              super.dispose();
             }
 
             Future<void> _load() async {
               final db = await DB.database;
-              products = await db.query('products', where: 'qty > 0', orderBy: 'name');
-              setState(() {});
+              final list = await db.query('products', orderBy: 'name');
+              final savedQr = await DB.getSetting('qr_image');
+              if (!mounted) return;
+              setState(() {
+                products = list;
+                qrPath = savedQr;
+                if (selectedId != null && !products.any((e) => e['id'] == selectedId)) {
+                  selectedId = null;
+                }
+              });
+            }
+
+            Future<void> _pickQr() async {
+              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90);
+              if (picked == null) return;
+              final dir = await getApplicationDocumentsDirectory();
+              final newPath = '${dir.path}/bank_qr.jpg';
+              await File(picked.path).copy(newPath);
+              await DB.setSetting('qr_image', newPath);
+              if (mounted) setState(() => qrPath = newPath);
             }
 
             Future<void> _sell() async {
-              if (selected == null) return;
-              final qty = double.tryParse(qtyCtrl.text) ?? 0;
-              if (qty <= 0) return;
-              final price = double.tryParse(priceCtrl.text) ?? (selected!['sell_price'] as num).toDouble();
-              if (qty > (selected!['qty'] as num).toDouble()) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الكمية أكبر من المخزون')));
+              final p = selected;
+              if (p == null) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر الصنف أولاً')));
                 return;
               }
+              if (qty <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل كمية صحيحة')));
+                return;
+              }
+              final available = (p['qty'] as num).toDouble();
+              if (qty > available) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('الكمية أكبر من المتوفر (متاح: $available)')));
+                return;
+              }
+              if (unitPrice <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل سعر بيع صحيح')));
+                return;
+              }
+              if (paymentMethod == 'تحويل QR' && !transferConfirmed) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أكد استلام التحويل البنكي أولاً')));
+                return;
+              }
+              final finalPaid = paymentMethod == 'كاش' ? (paid > 0 ? paid : total) : total;
               final db = await DB.database;
               await db.insert('sales', {
-                'product_id': selected!['id'],
+                'product_id': p['id'],
                 'qty': qty,
-                'unit_price': price,
-                'cost_at_sale': selected!['buy_price'],
-                'total': qty * price,
+                'unit_price': unitPrice,
+                'cost_at_sale': p['buy_price'],
+                'total': total,
+                'payment_method': paymentMethod,
+                'paid': finalPaid,
                 'date': DB.now(),
               });
-              await db.rawUpdate('UPDATE products SET qty = qty - ? WHERE id = ?', [qty, selected!['id']]);
-              qtyCtrl.clear();
-              priceCtrl.clear();
-              setState(() => selected = null);
+              await db.rawUpdate('UPDATE products SET qty = qty - ? WHERE id = ?', [qty, p['id']]);
+              if (mounted) {
+                final change = finalPaid - total;
+                await showDialog(
+                  context: context,
+                  builder: (_) => AlertDialog(
+                    backgroundColor: kCard,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: kGold)),
+                    title: const Text('تمت العملية بنجاح ✅', style: TextStyle(color: Color(0xFF9CCC65))),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('الصنف: ${p['name']}', style: const TextStyle(color: Colors.white)),
+                        Text('الكمية: ${qty.toStringAsFixed(0)}', style: const TextStyle(color: Colors.white)),
+                        Text('سعر الوحدة: ${unitPrice.toStringAsFixed(2)} ج', style: const TextStyle(color: Colors.white)),
+                        Text('الإجمالي: ${total.toStringAsFixed(2)} ج', style: const TextStyle(color: kGold, fontWeight: FontWeight.bold, fontSize: 18)),
+                        const Divider(color: Colors.white24),
+                        Text('طريقة الدفع: $paymentMethod', style: const TextStyle(color: Colors.white70)),
+                        if (paymentMethod == 'كاش') ...[
+                          Text('المدفوع: ${finalPaid.toStringAsFixed(2)} ج', style: const TextStyle(color: Colors.white70)),
+                          Text(change >= 0 ? 'الباقي للزبون: ${change.toStringAsFixed(2)} ج' : 'المتبقي على الزبون: ${(-change).toStringAsFixed(2)} ج', style: const TextStyle(color: kGold)),
+                        ] else ...[
+                          const Text('تم تأكيد استلام التحويل البنكي ✅', style: TextStyle(color: Color(0xFF9CCC65))),
+                        ],
+                      ],
+                    ),
+                    actions: [
+                      ElevatedButton(onPressed: () => Navigator.pop(context), child: const Text('تم')),
+                    ],
+                  ),
+                );
+                qtyCtrl.text = '1';
+                priceCtrl.clear();
+                paidCtrl.clear();
+                setState(() {
+                  selectedId = null;
+                  transferConfirmed = false;
+                  paymentMethod = 'كاش';
+                });
+              }
               _load();
             }
 
             @override
             Widget build(BuildContext context) {
+              final p = selected;
+              final change = paid - total;
+              final hasQr = qrPath != null && File(qrPath!).existsSync();
               return Scaffold(
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(title: const Text('بيع سريع')),
-                body: Padding(
+                appBar: AppBar(title: const Text('بيع سريع'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)]),
+                body: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      DropdownButtonFormField<Map<String, dynamic>>(
-                        value: selected,
+                      DropdownButtonFormField<int>(
+                        value: selectedId,
                         decoration: const InputDecoration(labelText: 'اختر الصنف'),
-                        items: products.map((p) => DropdownMenuItem(value: p, child: Text('${p['name']} (متاح: ${p['qty']})'))).toList(),
-                        onChanged: (v) => setState(() {
-                          selected = v;
-                          priceCtrl.text = v?['sell_price']?.toString() ?? '';
-                        }),
+                        items: products.map((prod) {
+                          final id = prod['id'] as int;
+                          return DropdownMenuItem<int>(value: id, child: Text('${prod['name']} (متاح: ${prod['qty']})'));
+                        }).toList(),
+                        onChanged: (v) {
+                          setState(() {
+                            selectedId = v;
+                            if (v != null) {
+                              final prod = products.firstWhere((e) => e['id'] == v);
+                              priceCtrl.text = (prod['sell_price'] as num).toString();
+                            }
+                          });
+                        },
+                      ),
+                      if (products.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text('لا توجد أصناف! روح لـ «البضاعة» وأضف صنف أولاً ثم ارجع هنا.', style: TextStyle(color: Colors.orangeAccent), textAlign: TextAlign.center),
+                        ),
+                      if (p != null) ...[
+                        const SizedBox(height: 10),
+                        Text('المتوفر بالمخزون: ${p['qty']}  |  سعر الوحدة: ${p['sell_price']} ج', style: const TextStyle(color: Colors.white70, fontSize: 13), textAlign: TextAlign.center),
+                      ],
+                      const SizedBox(height: 16),
+                      TextField(controller: qtyCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الكمية المباعة')),
+                      const SizedBox(height: 12),
+                      TextField(controller: priceCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر البيع للوحدة (ج)')),
+                      const SizedBox(height: 16),
+                      const Text('طريقة الدفع:', style: TextStyle(color: Colors.white70)),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Text('كاش'),
+                              selected: paymentMethod == 'كاش',
+                              selectedColor: kGold,
+                              labelStyle: TextStyle(color: paymentMethod == 'كاش' ? Colors.black : Colors.white),
+                              onSelected: (_) => setState(() { paymentMethod = 'كاش'; transferConfirmed = false; }),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Text('تحويل QR'),
+                              selected: paymentMethod == 'تحويل QR',
+                              selectedColor: kGold,
+                              labelStyle: TextStyle(color: paymentMethod == 'تحويل QR' ? Colors.black : Colors.white),
+                              onSelected: (_) => setState(() { paymentMethod = 'تحويل QR'; transferConfirmed = false; }),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
-                      TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
-                      const SizedBox(height: 12),
-                      TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر البيع')),
-                      const SizedBox(height: 24),
-                      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _sell, icon: const Icon(Icons.check), label: const Text('تسجيل البيع'))),
+                      if (paymentMethod == 'كاش') ...[
+                        TextField(controller: paidCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'المبلغ المدفوع (اختياري)')),
+                        if (paid > 0) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            change >= 0 ? 'الباقي للزبون: ${change.toStringAsFixed(2)} ج' : 'المتبقي على الزبون: ${(-change).toStringAsFixed(2)} ج',
+                            style: const TextStyle(color: kGold, fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ] else ...[
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
+                                if (hasQr)
+                                  Container(
+                                    padding: const EdgeInsets.all(6),
+                                    color: Colors.white,
+                                    child: Image.file(File(qrPath!), width: 140, height: 140, fit: BoxFit.contain),
+                                  )
+                                else
+                                  const Text('لم يتم حفظ QR بعد', style: TextStyle(color: Colors.white70)),
+                                TextButton.icon(
+                                  onPressed: _pickQr,
+                                  icon: const Icon(Icons.photo_library, color: kGold),
+                                  label: Text(hasQr ? 'تغيير صورة QR' : 'اختيار صورة QR الحساب', style: const TextStyle(color: kGold)),
+                                ),
+                                CheckboxListTile(
+                                  value: transferConfirmed,
+                                  onChanged: (v) => setState(() => transferConfirmed = v ?? false),
+                                  activeColor: kGold,
+                                  title: const Text('تم استلام التحويل في البنك ✅', style: TextStyle(color: Colors.white)),
+                                  controlAffinity: ListTileControlAffinity.leading,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16), border: Border.all(color: kGold)),
+                        child: Column(
+                          children: [
+                            Text('${qty.toStringAsFixed(0)} × ${unitPrice.toStringAsFixed(2)} ج', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                            const SizedBox(height: 6),
+                            Text('الإجمالي: ${total.toStringAsFixed(2)} ج', style: const TextStyle(color: kGold, fontSize: 24, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton.icon(
+                        onPressed: _sell,
+                        icon: const Icon(Icons.check),
+                        label: const Text('تسجيل البيع', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                      ),
                     ],
                   ),
                 ),
@@ -585,6 +821,7 @@ jobs:
           cat << 'DART_EOF' > lib/screens/purchases_screen.dart
           import 'package:flutter/material.dart';
           import '../db.dart';
+          import '../main.dart';
 
           class PurchasesScreen extends StatefulWidget {
             const PurchasesScreen({super.key});
@@ -594,39 +831,66 @@ jobs:
 
           class _PurchasesScreenState extends State<PurchasesScreen> {
             List<Map<String, dynamic>> products = [];
-            Map<String, dynamic>? selected;
-            final qtyCtrl = TextEditingController();
+            int? selectedId;
+            final qtyCtrl = TextEditingController(text: '1');
             final costCtrl = TextEditingController();
+
+            double get qty => double.tryParse(qtyCtrl.text.trim()) ?? 0;
+            double get unitCost => double.tryParse(costCtrl.text.trim()) ?? 0;
+            double get total => qty * unitCost;
 
             @override
             void initState() {
               super.initState();
+              qtyCtrl.addListener(_refresh);
+              costCtrl.addListener(_refresh);
               _load();
+            }
+
+            void _refresh() { if (mounted) setState(() {}); }
+
+            @override
+            void dispose() {
+              qtyCtrl.dispose();
+              costCtrl.dispose();
+              super.dispose();
             }
 
             Future<void> _load() async {
               final db = await DB.database;
-              products = await db.query('products', orderBy: 'name');
-              setState(() {});
+              final list = await db.query('products', orderBy: 'name');
+              setState(() {
+                products = list;
+                if (selectedId != null && !products.any((e) => e['id'] == selectedId)) {
+                  selectedId = null;
+                }
+              });
             }
 
             Future<void> _add() async {
-              if (selected == null) return;
-              final qty = double.tryParse(qtyCtrl.text) ?? 0;
-              if (qty <= 0) return;
-              final cost = double.tryParse(costCtrl.text) ?? (selected!['buy_price'] as num).toDouble();
+              if (selectedId == null) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر الصنف أولاً')));
+                return;
+              }
+              if (qty <= 0 || unitCost <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل كمية وسعر شراء صحيحين')));
+                return;
+              }
               final db = await DB.database;
               await db.insert('purchases', {
-                'product_id': selected!['id'],
+                'product_id': selectedId,
                 'qty': qty,
-                'unit_cost': cost,
-                'total': qty * cost,
+                'unit_cost': unitCost,
+                'total': total,
                 'date': DB.now(),
               });
-              await db.rawUpdate('UPDATE products SET qty = qty + ?, buy_price = ? WHERE id = ?', [qty, cost, selected!['id']]);
-              qtyCtrl.clear();
-              costCtrl.clear();
-              setState(() => selected = null);
+              await db.rawUpdate('UPDATE products SET qty = qty + ?, buy_price = ? WHERE id = ?', [qty, unitCost, selectedId]);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تمت إضافة البضاعة — التكلفة: ${total.toStringAsFixed(2)} ج')));
+                qtyCtrl.text = '1';
+                costCtrl.clear();
+                setState(() => selectedId = null);
+              }
               _load();
             }
 
@@ -634,26 +898,52 @@ jobs:
             Widget build(BuildContext context) {
               return Scaffold(
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(title: const Text('مشتريات')),
-                body: Padding(
+                appBar: AppBar(title: const Text('مشتريات'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)]),
+                body: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      DropdownButtonFormField<Map<String, dynamic>>(
-                        value: selected,
+                      DropdownButtonFormField<int>(
+                        value: selectedId,
                         decoration: const InputDecoration(labelText: 'اختر الصنف'),
-                        items: products.map((p) => DropdownMenuItem(value: p, child: Text(p['name']))).toList(),
-                        onChanged: (v) => setState(() {
-                          selected = v;
-                          costCtrl.text = v?['buy_price']?.toString() ?? '';
-                        }),
+                        items: products.map((prod) {
+                          final id = prod['id'] as int;
+                          return DropdownMenuItem<int>(value: id, child: Text('${prod['name']} (متاح: ${prod['qty']})'));
+                        }).toList(),
+                        onChanged: (v) {
+                          setState(() {
+                            selectedId = v;
+                            if (v != null) {
+                              final prod = products.firstWhere((e) => e['id'] == v);
+                              costCtrl.text = (prod['buy_price'] as num).toString();
+                            }
+                          });
+                        },
                       ),
+                      const SizedBox(height: 16),
+                      TextField(controller: qtyCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'الكمية المشتراة')),
                       const SizedBox(height: 12),
-                      TextField(controller: qtyCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الكمية')),
-                      const SizedBox(height: 12),
-                      TextField(controller: costCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'سعر الشراء للوحدة')),
-                      const SizedBox(height: 24),
-                      SizedBox(width: double.infinity, child: ElevatedButton.icon(onPressed: _add, icon: const Icon(Icons.add), label: const Text('إضافة للمخزون'))),
+                      TextField(controller: costCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر الشراء للوحدة (ج)')),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16), border: Border.all(color: kGold)),
+                        child: Column(
+                          children: [
+                            Text('${qty.toStringAsFixed(0)} × ${unitCost.toStringAsFixed(2)} ج', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                            const SizedBox(height: 6),
+                            Text('إجمالي التكلفة: ${total.toStringAsFixed(2)} ج', style: const TextStyle(color: kGold, fontSize: 24, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      ElevatedButton.icon(
+                        onPressed: _add,
+                        icon: const Icon(Icons.add),
+                        label: const Text('إضافة للمخزون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                      ),
                     ],
                   ),
                 ),
@@ -665,6 +955,7 @@ jobs:
           cat << 'DART_EOF' > lib/screens/expenses_screen.dart
           import 'package:flutter/material.dart';
           import '../db.dart';
+          import '../main.dart';
 
           class ExpensesScreen extends StatefulWidget {
             const ExpensesScreen({super.key});
@@ -675,10 +966,7 @@ jobs:
           class _ExpensesScreenState extends State<ExpensesScreen> {
             List<Map<String, dynamic>> items = [];
             @override
-            void initState() {
-              super.initState();
-              _load();
-            }
+            void initState() { super.initState(); _load(); }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -692,8 +980,8 @@ jobs:
               await showDialog(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
-                  backgroundColor: const Color(0xFF171717),
-                  title: const Text('إضافة مصروف', style: TextStyle(color: Color(0xFFD4AF37))),
+                  backgroundColor: kCard,
+                  title: const Text('إضافة مصروف', style: TextStyle(color: kGold)),
                   content: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -723,7 +1011,7 @@ jobs:
             Widget build(BuildContext context) {
               return Scaffold(
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(title: const Text('المصروفات')),
+                appBar: AppBar(title: const Text('المصروفات'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)]),
                 floatingActionButton: FloatingActionButton(onPressed: _add, child: const Icon(Icons.add)),
                 body: items.isEmpty
                     ? const Center(child: Text('لا توجد مصروفات', style: TextStyle(color: Colors.white70)))
@@ -747,6 +1035,7 @@ jobs:
           cat << 'DART_EOF' > lib/screens/reports_screen.dart
           import 'package:flutter/material.dart';
           import '../db.dart';
+          import '../main.dart';
 
           class ReportsScreen extends StatefulWidget {
             const ReportsScreen({super.key});
@@ -757,10 +1046,7 @@ jobs:
           class _ReportsScreenState extends State<ReportsScreen> {
             Map<String, double> r = {};
             @override
-            void initState() {
-              super.initState();
-              _load();
-            }
+            void initState() { super.initState(); _load(); }
 
             Future<void> _load() async {
               final db = await DB.database;
@@ -786,7 +1072,7 @@ jobs:
               });
             }
 
-            Widget row(String label, String value, {Color? color}) {
+            Widget _row(String label, String value, {Color? color}) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
                 child: Row(
@@ -804,20 +1090,20 @@ jobs:
               final net = r['net'] ?? 0;
               return Scaffold(
                 backgroundColor: Colors.transparent,
-                appBar: AppBar(title: const Text('التقارير')),
+                appBar: AppBar(title: const Text('التقارير'), actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)]),
                 body: ListView(
                   children: [
-                    row('إجمالي المبيعات', '${(r['sales'] ?? 0).toStringAsFixed(2)} ج'),
+                    _row('إجمالي المبيعات', '${(r['sales'] ?? 0).toStringAsFixed(2)} ج'),
                     const Divider(color: Colors.white24),
-                    row('تكلفة البضاعة المباعة', '${(r['cogs'] ?? 0).toStringAsFixed(2)} ج', color: Colors.white70),
-                    row('الربح الإجمالي', '${(r['gross'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFF9CCC65)),
+                    _row('تكلفة البضاعة المباعة', '${(r['cogs'] ?? 0).toStringAsFixed(2)} ج', color: Colors.white70),
+                    _row('الربح الإجمالي', '${(r['gross'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFF9CCC65)),
                     const Divider(color: Colors.white24),
-                    row('إجمالي المصروفات', '${(r['expenses'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFFF5252)),
+                    _row('إجمالي المصروفات', '${(r['expenses'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFFF5252)),
                     const Divider(color: Colors.white24),
-                    row('صافي الربح', '${net.toStringAsFixed(2)} ج', color: net >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
-                    row('نسبة الربح', '${(r['ratio'] ?? 0).toStringAsFixed(1)}%', color: const Color(0xFFD4AF37)),
+                    _row('صافي الربح', '${net.toStringAsFixed(2)} ج', color: net >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
+                    _row('نسبة الربح', '${(r['ratio'] ?? 0).toStringAsFixed(1)}%', color: kGold),
                     const Divider(color: Colors.white24),
-                    row('قيمة المخزون الحالية', '${(r['inv'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFD4AF37)),
+                    _row('قيمة المخزون الحالية', '${(r['inv'] ?? 0).toStringAsFixed(2)} ج', color: kGold),
                   ],
                 ),
               );
