@@ -1,4 +1,4 @@
-name: Build Ayman Store APK
+name: Build Ayman PUBG TPP APK
 
 on:
   push:
@@ -10,9 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install ImageMagick
-        run: sudo apt-get update && sudo apt-get install -y imagemagick
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -29,1025 +26,2185 @@ jobs:
 
       - name: Build APK
         run: |
-          flutter create --org com.aymanstore --project-name ayman_store .
-          flutter pub add sqflite path image_picker path_provider
-          sed -i 's/android:label="[^"]*"/android:label="Ayman Store"/' android/app/src/main/AndroidManifest.xml
-          mkdir -p lib/screens
-
-          LOGO=$(find . -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.webp" \) | head -n 1)
-          if [ -n "$LOGO" ]; then
-            echo "Using logo: $LOGO"
-            for pair in "mdpi:48" "hdpi:72" "xhdpi:96" "xxhdpi:144" "xxxhdpi:192"; do
-              dir=${pair%%:*}
-              size=${pair##*:}
-              convert "$LOGO" -resize ${size}x${size}^ -gravity center -extent ${size}x${size} android/app/src/main/res/mipmap-${dir}/ic_launcher.png
-            done
-          fi
-
-          cat << 'DART_EOF' > lib/db.dart
-          import 'package:path/path.dart';
-          import 'package:sqflite/sqflite.dart';
-
-          class DB {
-            static Database? _db;
-            static Future<Database> get database async {
-              if (_db != null) return _db!;
-              _db = await _init();
-              return _db!;
-            }
-            static Future<Database> _init() async {
-              final path = join(await getDatabasesPath(), 'stock.db');
-              return openDatabase(
-                path,
-                version: 2,
-                onCreate: (db, v) async {
-                  await db.execute('CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, buy_price REAL NOT NULL, sell_price REAL NOT NULL, qty REAL NOT NULL DEFAULT 0, min_qty REAL NOT NULL DEFAULT 0, image_path TEXT, created_at TEXT NOT NULL)');
-                  await db.execute('CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_price REAL NOT NULL, cost_at_sale REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
-                  await db.execute('CREATE TABLE purchases(id INTEGER PRIMARY KEY AUTOINCREMENT, product_id INTEGER NOT NULL, qty REAL NOT NULL, unit_cost REAL NOT NULL, total REAL NOT NULL, date TEXT NOT NULL)');
-                  await db.execute('CREATE TABLE expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, note TEXT)');
-                },
-                onUpgrade: (db, oldV, newV) async {
-                  if (oldV < 2) {
-                    await db.execute('ALTER TABLE products ADD COLUMN image_path TEXT');
-                  }
-                },
-              );
-            }
-            static String now() => DateTime.now().toIso8601String();
-          }
-          DART_EOF
+          flutter create --org com.aymanpubg --project-name ayman_store .
+          sed -i 's/android:label="[^"]*"/android:label="Ayman PUBG"/' android/app/src/main/AndroidManifest.xml
 
           cat << 'DART_EOF' > lib/main.dart
+          import 'dart:async';
           import 'dart:math' as math;
           import 'package:flutter/material.dart';
-          import 'screens/home_screen.dart';
-          import 'screens/products_screen.dart';
-          import 'screens/sell_screen.dart';
-          import 'screens/purchases_screen.dart';
-          import 'screens/expenses_screen.dart';
-          import 'screens/reports_screen.dart';
+          import 'package:flutter/services.dart';
 
-          const Color kGold = Color(0xFFD4AF37);
-          const Color kDark = Color(0xFF0B0B0B);
-          const Color kCard = Color(0xFF171717);
+          void main() {
+            WidgetsFlutterBinding.ensureInitialized();
+            SystemChrome.setPreferredOrientations([
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]);
+            SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+            runApp(const PubgApp());
+          }
 
-          void main() => runApp(const MyApp());
-
-          class MyApp extends StatelessWidget {
-            const MyApp({super.key});
+          class PubgApp extends StatelessWidget {
+            const PubgApp({super.key});
             @override
             Widget build(BuildContext context) {
-              return MaterialApp(
-                title: 'Ayman Store',
+              return const MaterialApp(
                 debugShowCheckedModeBanner: false,
-                theme: ThemeData(
-                  brightness: Brightness.dark,
-                  useMaterial3: true,
-                  scaffoldBackgroundColor: kDark,
-                  colorScheme: const ColorScheme.dark(
-                    primary: kGold,
-                    secondary: kGold,
-                    surface: kCard,
-                    onPrimary: Colors.black,
-                    onSurface: Colors.white,
-                  ),
-                  appBarTheme: const AppBarTheme(
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: kGold,
-                    elevation: 0,
-                    centerTitle: true,
-                    titleTextStyle: TextStyle(color: kGold, fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                  cardTheme: CardThemeData(
-                    color: kCard,
-                    elevation: 4,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: const BorderSide(color: kGold),
-                    ),
-                  ),
-                  navigationBarTheme: NavigationBarThemeData(
-                    backgroundColor: const Color(0xFF111111),
-                    indicatorColor: kGold.withOpacity(0.25),
-                    labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 11, color: Colors.white70)),
-                    iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? kGold : Colors.white60)),
-                  ),
-                  inputDecorationTheme: InputDecorationTheme(
-                    filled: true,
-                    fillColor: const Color(0xFF161616),
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: kGold.withOpacity(0.4)), borderRadius: BorderRadius.circular(12)),
-                    focusedBorder: OutlineInputBorder(borderSide: const BorderSide(color: kGold), borderRadius: BorderRadius.circular(12)),
-                  ),
-                  elevatedButtonTheme: ElevatedButtonThemeData(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: kGold,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                  floatingActionButtonTheme: const FloatingActionButtonThemeData(backgroundColor: kGold, foregroundColor: Colors.black),
-                ),
-                home: const RootPage(),
+                title: 'Ayman PUBG',
+                home: LobbyScreen(),
               );
             }
           }
 
-          class RootPage extends StatefulWidget {
-            const RootPage({super.key});
+          // ============================================================
+          // 1. LOBBY SCREEN (MATCHING SCREENSHOT)
+          // ============================================================
+          class LobbyScreen extends StatefulWidget {
+            const LobbyScreen({super.key});
             @override
-            State<RootPage> createState() => _RootPageState();
+            State<LobbyScreen> createState() => _LobbyScreenState();
           }
 
-          class _RootPageState extends State<RootPage> {
-            int _idx = 0;
-
-            Widget _currentPage() {
-              switch (_idx) {
-                case 0: return const HomeScreen();
-                case 1: return const ProductsScreen();
-                case 2: return const SellScreen();
-                case 3: return const PurchasesScreen();
-                case 4: return const ExpensesScreen();
-                default: return const ReportsScreen();
-              }
-            }
-
-            @override
-            Widget build(BuildContext context) {
-              return Directionality(
-                textDirection: TextDirection.rtl,
-                child: Scaffold(
-                  backgroundColor: kDark,
-                  body: Stack(
-                    children: [
-                      const AnimatedBackground(),
-                      _currentPage(),
-                    ],
-                  ),
-                  bottomNavigationBar: NavigationBar(
-                    selectedIndex: _idx,
-                    onDestinationSelected: (i) => setState(() => _idx = i),
-                    destinations: const [
-                      NavigationDestination(icon: Icon(Icons.dashboard), label: 'الرئيسية'),
-                      NavigationDestination(icon: Icon(Icons.inventory_2), label: 'البضاعة'),
-                      NavigationDestination(icon: Icon(Icons.point_of_sale), label: 'بيع'),
-                      NavigationDestination(icon: Icon(Icons.local_shipping), label: 'مشتريات'),
-                      NavigationDestination(icon: Icon(Icons.payments), label: 'مصروفات'),
-                      NavigationDestination(icon: Icon(Icons.bar_chart), label: 'تقارير'),
-                    ],
-                  ),
-                ),
-              );
-            }
-          }
-
-          class AnimatedBackground extends StatefulWidget {
-            const AnimatedBackground({super.key});
-            @override
-            State<AnimatedBackground> createState() => _AnimatedBackgroundState();
-          }
-
-          class _AnimatedBackgroundState extends State<AnimatedBackground> with SingleTickerProviderStateMixin {
-            late final AnimationController _c;
-            final icons = const [
-              Icons.phone_android,
-              Icons.payments,
-              Icons.inventory_2,
-              Icons.shopping_bag,
-              Icons.trending_up,
-              Icons.receipt_long,
-              Icons.storefront,
-              Icons.attach_money,
-            ];
-            @override
-            void initState() {
-              super.initState();
-              _c = AnimationController(vsync: this, duration: const Duration(seconds: 16))..repeat();
-            }
-            @override
-            void dispose() {
-              _c.dispose();
-              super.dispose();
-            }
-            @override
-            Widget build(BuildContext context) {
-              return AnimatedBuilder(
-                animation: _c,
-                builder: (_, __) => LayoutBuilder(
-                  builder: (_, box) => IgnorePointer(
-                    child: Stack(
-                      children: List.generate(16, (i) {
-                        final bx = (i * 73.0) % box.maxWidth;
-                        final by = (i * 127.0) % box.maxHeight;
-                        final dx = 22 * math.sin(_c.value * 2 * math.pi + i);
-                        final dy = 30 * math.cos(_c.value * 2 * math.pi + i * 1.3);
-                        return Positioned(
-                          left: bx + dx,
-                          top: by + dy,
-                          child: Transform.rotate(
-                            angle: math.sin(_c.value * 2 * math.pi + i) * 0.3,
-                            child: Icon(
-                              icons[i % icons.length],
-                              size: 30.0 + (i % 3) * 12,
-                              color: kGold.withOpacity(0.10 + (i % 3) * 0.03),
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ),
-                ),
-              );
-            }
-          }
-          DART_EOF
-
-          cat << 'DART_EOF' > lib/screens/home_screen.dart
-          import 'package:flutter/material.dart';
-          import '../db.dart';
-
-          class HomeScreen extends StatefulWidget {
-            const HomeScreen({super.key});
-            @override
-            State<HomeScreen> createState() => _HomeScreenState();
-          }
-
-          class _HomeScreenState extends State<HomeScreen> {
-            Map<String, double> stats = {};
-            @override
-            void initState() {
-              super.initState();
-              _load();
-            }
-
-            Future<void> _load() async {
-              final db = await DB.database;
-              final inv = await db.rawQuery('SELECT COALESCE(SUM(qty * buy_price),0) AS v FROM products');
-              final today = DateTime.now().toIso8601String().substring(0, 10);
-              final month = today.substring(0, 7);
-              final ts = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$today%'");
-              final ms = await db.rawQuery("SELECT COALESCE(SUM(total),0) AS v FROM sales WHERE date LIKE '$month%'");
-              final mp = await db.rawQuery("SELECT COALESCE(SUM((unit_price - cost_at_sale) * qty),0) AS v FROM sales WHERE date LIKE '$month%'");
-              final me = await db.rawQuery("SELECT COALESCE(SUM(amount),0) AS v FROM expenses WHERE date LIKE '$month%'");
-              final mS = (ms.first['v'] as num).toDouble();
-              final mP = (mp.first['v'] as num).toDouble();
-              final mE = (me.first['v'] as num).toDouble();
-              final net = mP - mE;
-              setState(() {
-                stats = {
-                  'inv': (inv.first['v'] as num).toDouble(),
-                  'today': (ts.first['v'] as num).toDouble(),
-                  'month': mS,
-                  'profit': net,
-                  'ratio': mS > 0 ? (net / mS) * 100 : 0.0,
-                  'expenses': mE,
-                };
-              });
-            }
-
-            Widget _card(String title, String value, IconData icon, Color color) {
-              return Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(icon, size: 28, color: color),
-                      const SizedBox(height: 6),
-                      Text(title, style: const TextStyle(fontSize: 12, color: Colors.white70)),
-                      const SizedBox(height: 4),
-                      Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
-                    ],
-                  ),
-                ),
-              );
-            }
+          class _LobbyScreenState extends State<LobbyScreen> {
+            int modeIndex = 0;
 
             @override
             Widget build(BuildContext context) {
               return Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  title: const Text('Ayman Store'),
-                  actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)],
-                ),
-                body: RefreshIndicator(
-                  onRefresh: _load,
-                  child: GridView.count(
-                    crossAxisCount: 2,
-                    padding: const EdgeInsets.all(12),
-                    childAspectRatio: 1.2,
-                    children: [
-                      _card('قيمة المخزون', '${stats['inv']?.toStringAsFixed(0) ?? 0} ج', Icons.warehouse, const Color(0xFFD4AF37)),
-                      _card('مبيعات اليوم', '${stats['today']?.toStringAsFixed(0) ?? 0} ج', Icons.today, const Color(0xFFF5D76E)),
-                      _card('مبيعات الشهر', '${stats['month']?.toStringAsFixed(0) ?? 0} ج', Icons.calendar_month, const Color(0xFFFFE082)),
-                      _card('صافي الربح', '${stats['profit']?.toStringAsFixed(0) ?? 0} ج', Icons.trending_up, (stats['profit'] ?? 0) >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
-                      _card('نسبة الربح', '${stats['ratio']?.toStringAsFixed(1) ?? 0}%', Icons.percent, const Color(0xFFD4AF37)),
-                      _card('مصروفات الشهر', '${stats['expenses']?.toStringAsFixed(0) ?? 0} ج', Icons.payments, const Color(0xFFFF5252)),
-                    ],
-                  ),
-                ),
-              );
-            }
-          }
-          DART_EOF
+                backgroundColor: const Color(0xFF1A1816),
+                body: Stack(
+                  children: [
+                    // Full Lobby Arena + Character + Plane + Dog
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: LobbyPainter(),
+                      ),
+                    ),
 
-          cat << 'DART_EOF' > lib/screens/products_screen.dart
-          import 'dart:io';
-          import 'package:flutter/material.dart';
-          import 'package:image_picker/image_picker.dart';
-          import 'package:path_provider/path_provider.dart';
-          import '../db.dart';
-
-          class ProductsScreen extends StatefulWidget {
-            const ProductsScreen({super.key});
-            @override
-            State<ProductsScreen> createState() => _ProductsScreenState();
-          }
-
-          class _ProductsScreenState extends State<ProductsScreen> {
-            List<Map<String, dynamic>> items = [];
-            @override
-            void initState() {
-              super.initState();
-              _load();
-            }
-
-            Future<void> _load() async {
-              final db = await DB.database;
-              items = await db.query('products', orderBy: 'name');
-              setState(() {});
-            }
-
-            Future<void> _edit([Map<String, dynamic>? p]) async {
-              final nameCtrl = TextEditingController(text: p?['name'] ?? '');
-              final buyCtrl = TextEditingController(text: p?['buy_price']?.toString() ?? '');
-              final sellCtrl = TextEditingController(text: p?['sell_price']?.toString() ?? '');
-              final qtyCtrl = TextEditingController(text: p?['qty']?.toString() ?? '1');
-              final minCtrl = TextEditingController(text: p?['min_qty']?.toString() ?? '0');
-              String? imagePath = p?['image_path'] as String?;
-
-              await showDialog(
-                context: context,
-                builder: (dialogContext) => StatefulBuilder(
-                  builder: (context, setDialogState) => AlertDialog(
-                    backgroundColor: const Color(0xFF171717),
-                    title: Text(p == null ? 'إضافة صنف' : 'تعديل صنف', style: const TextStyle(color: Color(0xFFD4AF37))),
-                    content: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                    // TOP LEFT PROFILE
+                    Positioned(
+                      top: 10, left: 14,
+                      child: Row(
                         children: [
-                          if (imagePath != null && File(imagePath!).existsSync())
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.file(File(imagePath!), width: 90, height: 90, fit: BoxFit.cover),
-                              ),
+                          Container(
+                            width: 46, height: 46,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              border: Border.all(color: const Color(0xFFFFD600), width: 2),
+                              color: const Color(0xFF2B2B2B),
                             ),
-                          TextButton.icon(
-                            onPressed: () async {
-                              final picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
-                              if (picked == null) return;
-                              final dir = await getApplicationDocumentsDirectory();
-                              final ext = picked.path.split('.').last;
-                              final newPath = '${dir.path}/prod_${DateTime.now().millisecondsSinceEpoch}.$ext';
-                              await File(picked.path).copy(newPath);
-                              setDialogState(() => imagePath = newPath);
-                            },
-                            icon: const Icon(Icons.photo_library, color: Color(0xFFD4AF37)),
-                            label: const Text('اختيار صورة', style: TextStyle(color: Color(0xFFD4AF37))),
+                            child: const Center(
+                              child: Text('1st', style: TextStyle(color: Color(0xFFFFD600), fontWeight: FontWeight.bold, fontSize: 13)),
+                            ),
                           ),
-                          TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'الاسم')),
-                          TextField(controller: buyCtrl, decoration: const InputDecoration(labelText: 'سعر الشراء'), keyboardType: TextInputType.number),
-                          TextField(controller: sellCtrl, decoration: const InputDecoration(labelText: 'سعر البيع'), keyboardType: TextInputType.number),
-                          TextField(controller: qtyCtrl, decoration: const InputDecoration(labelText: 'الكمية بالمخزون'), keyboardType: TextInputType.number),
-                          TextField(controller: minCtrl, decoration: const InputDecoration(labelText: 'حد التنبيه'), keyboardType: TextInputType.number),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('X. Ayman', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15, shadows: [Shadow(color: Colors.black, blurRadius: 4)])),
+                              Row(
+                                children: const [
+                                  Icon(Icons.star, color: Colors.amber, size: 13),
+                                  SizedBox(width: 4),
+                                  Text('Coll. 55', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                  SizedBox(width: 10),
+                                  Icon(Icons.home, color: Colors.white70, size: 13),
+                                  SizedBox(width: 3),
+                                  Text('Home', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                                ],
+                              ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-                      ElevatedButton(
-                        onPressed: () async {
-                          final db = await DB.database;
-                          final data = {
-                            'name': nameCtrl.text.trim(),
-                            'buy_price': double.tryParse(buyCtrl.text) ?? 0,
-                            'sell_price': double.tryParse(sellCtrl.text) ?? 0,
-                            'qty': double.tryParse(qtyCtrl.text) ?? 0,
-                            'min_qty': double.tryParse(minCtrl.text) ?? 0,
-                            'image_path': imagePath,
-                          };
-                          if (p == null) {
-                            data['created_at'] = DB.now();
-                            await db.insert('products', data);
-                          } else {
-                            await db.update('products', data, where: 'id=?', whereArgs: [p['id']]);
-                          }
-                          if (mounted) Navigator.pop(dialogContext);
-                          _load();
-                        },
-                        child: const Text('حفظ'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
 
-            @override
-            Widget build(BuildContext context) {
-              return Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  title: const Text('البضاعة'),
-                  actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)],
-                ),
-                floatingActionButton: FloatingActionButton(onPressed: () => _edit(), child: const Icon(Icons.add)),
-                body: items.isEmpty
-                    ? const Center(child: Text('لا توجد أصناف — اضغط + لإضافة صنف', style: TextStyle(color: Colors.white70)))
-                    : ListView.builder(
-                        itemCount: items.length,
-                        itemBuilder: (_, i) {
-                          final p = items[i];
-                          final low = (p['qty'] as num) <= (p['min_qty'] as num);
-                          final img = p['image_path'] as String?;
-                          final hasImg = img != null && File(img).existsSync();
-                          return ListTile(
-                            leading: ClipOval(
-                              child: hasImg
-                                  ? Image.file(File(img!), width: 46, height: 46, fit: BoxFit.cover)
-                                  : Container(
-                                      width: 46,
-                                      height: 46,
-                                      color: (low ? Colors.red : const Color(0xFFD4AF37)).withOpacity(0.18),
-                                      child: Icon(low ? Icons.warning : Icons.inventory, color: low ? Colors.redAccent : const Color(0xFFD4AF37)),
-                                    ),
-                            ),
-                            title: Text(p['name'], style: const TextStyle(color: Colors.white)),
-                            subtitle: Text('شراء: ${p['buy_price']} | بيع: ${p['sell_price']} | كمية: ${p['qty']}', style: const TextStyle(color: Colors.white60)),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
+                    // TOP RIGHT CURRENCY & PRIME
+                    Positioned(
+                      top: 10, right: 14,
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(14)),
+                            child: const Row(
                               children: [
-                                IconButton(icon: const Icon(Icons.edit, color: Color(0xFFD4AF37)), onPressed: () => _edit(p)),
-                                IconButton(
-                                  icon: const Icon(Icons.delete, color: Colors.redAccent),
-                                  onPressed: () async {
-                                    final db = await DB.database;
-                                    if (img != null) {
-                                      final f = File(img);
-                                      if (f.existsSync()) await f.delete();
-                                    }
-                                    await db.delete('products', where: 'id=?', whereArgs: [p['id']]);
-                                    _load();
-                                  },
+                                Icon(Icons.workspace_premium, color: Colors.amber, size: 16),
+                                SizedBox(width: 4),
+                                Text('PRIME', style: TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(14)),
+                            child: const Text('G 9,270   UC 0 +', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // LEFT TEAM LIST 2/11
+                    Positioned(
+                      top: 72, left: 14,
+                      child: Column(
+                        children: [
+                          const Text('👥 2/11', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          _miniAvatar(Colors.lightBlueAccent, '76'),
+                          const SizedBox(height: 8),
+                          _miniAvatar(Colors.pinkAccent, '94'),
+                        ],
+                      ),
+                    ),
+
+                    // RIGHT SIDE PROMO BANNERS
+                    Positioned(
+                      top: 56, right: 14,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD32F2F),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text('Cyber Week >', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            width: 140, height: 76,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(colors: [Color(0xFFD4AF37), Color(0xFF1B5E20)]),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: Colors.white54),
+                            ),
+                            padding: const EdgeInsets.all(6),
+                            child: const Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('Speed II >', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                                Icon(Icons.directions_car, color: Colors.white, size: 26),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Container(
+                            width: 140, height: 40,
+                            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                            child: const Center(
+                              child: Text('RP New Season', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 13)),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Container(
+                            width: 140, height: 32,
+                            decoration: BoxDecoration(color: Colors.white70, borderRadius: BorderRadius.circular(8)),
+                            child: const Center(
+                              child: Text('Events', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold, fontSize: 12)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // BOTTOM LEFT MODE & BIG YELLOW START BUTTON
+                    Positioned(
+                      bottom: 12, left: 14,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 210,
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withAlpha(150),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: Colors.amber.withAlpha(120)),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 56, height: 36,
+                                  decoration: BoxDecoration(color: const Color(0xFF0288D1), borderRadius: BorderRadius.circular(6)),
+                                  child: const Icon(Icons.gps_fixed, color: Colors.white, size: 22),
+                                ),
+                                const SizedBox(width: 8),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: const [
+                                    Text('TPP 4   |   WOW 2 vs 2', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                    SizedBox(height: 2),
+                                    Text('M416  UMP45', style: TextStyle(color: Colors.amber, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  ],
                                 ),
                               ],
                             ),
-                          );
-                        },
-                      ),
-              );
-            }
-          }
-          DART_EOF
-
-          cat << 'DART_EOF' > lib/screens/sell_screen.dart
-          import 'package:flutter/material.dart';
-          import '../db.dart';
-
-          class SellScreen extends StatefulWidget {
-            const SellScreen({super.key});
-            @override
-            State<SellScreen> createState() => _SellScreenState();
-          }
-
-          class _SellScreenState extends State<SellScreen> {
-            List<Map<String, dynamic>> products = [];
-            int? selectedId;
-            final qtyCtrl = TextEditingController(text: '1');
-            final priceCtrl = TextEditingController();
-
-            Map<String, dynamic>? get selected {
-              for (final p in products) {
-                if (p['id'] == selectedId) return p;
-              }
-              return null;
-            }
-
-            double get qty => double.tryParse(qtyCtrl.text.trim()) ?? 0;
-            double get unitPrice => double.tryParse(priceCtrl.text.trim()) ?? 0;
-            double get total => qty * unitPrice;
-
-            @override
-            void initState() {
-              super.initState();
-              qtyCtrl.addListener(_refresh);
-              priceCtrl.addListener(_refresh);
-              _load();
-            }
-
-            void _refresh() {
-              if (mounted) setState(() {});
-            }
-
-            @override
-            void dispose() {
-              qtyCtrl.dispose();
-              priceCtrl.dispose();
-              super.dispose();
-            }
-
-            Future<void> _load() async {
-              final db = await DB.database;
-              final list = await db.query('products', orderBy: 'name');
-              setState(() {
-                products = list;
-                if (selectedId != null && !products.any((e) => e['id'] == selectedId)) {
-                  selectedId = null;
-                }
-              });
-            }
-
-            Future<void> _sell() async {
-              final p = selected;
-              if (p == null) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر الصنف أولاً')));
-                return;
-              }
-              if (qty <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل كمية صحيحة')));
-                return;
-              }
-              final available = (p['qty'] as num).toDouble();
-              if (qty > available) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('الكمية أكبر من المتوفر (متاح: $available)')));
-                return;
-              }
-              if (unitPrice <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل سعر بيع صحيح')));
-                return;
-              }
-              final db = await DB.database;
-              await db.insert('sales', {
-                'product_id': p['id'],
-                'qty': qty,
-                'unit_price': unitPrice,
-                'cost_at_sale': p['buy_price'],
-                'total': total,
-                'date': DB.now(),
-              });
-              await db.rawUpdate('UPDATE products SET qty = qty - ? WHERE id = ?', [qty, p['id']]);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('تم البيع بنجاح — الإجمالي: ${total.toStringAsFixed(2)} ج')),
-                );
-                qtyCtrl.text = '1';
-                priceCtrl.clear();
-                setState(() => selectedId = null);
-              }
-              _load();
-            }
-
-            @override
-            Widget build(BuildContext context) {
-              final p = selected;
-              return Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  title: const Text('بيع سريع'),
-                  actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)],
-                ),
-                body: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DropdownButtonFormField<int>(
-                        value: selectedId,
-                        decoration: const InputDecoration(labelText: 'اختر الصنف'),
-                        items: products.map((prod) {
-                          final id = prod['id'] as int;
-                          return DropdownMenuItem<int>(
-                            value: id,
-                            child: Text('${prod['name']} (متاح: ${prod['qty']})'),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          setState(() {
-                            selectedId = v;
-                            if (v != null) {
-                              final prod = products.firstWhere((e) => e['id'] == v);
-                              priceCtrl.text = (prod['sell_price'] as num).toString();
-                            }
-                          });
-                        },
-                      ),
-                      if (products.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 8),
-                          child: Text(
-                            'لا توجد أصناف! روح لـ «البضاعة» وأضف صنف أولاً ثم ارجع هنا.',
-                            style: TextStyle(color: Colors.orangeAccent),
-                            textAlign: TextAlign.center,
                           ),
-                        ),
-                      if (p != null) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          'المتوفر بالمخزون: ${p['qty']}  |  سعر البيع للوحدة: ${p['sell_price']} ج',
-                          style: const TextStyle(color: Colors.white70, fontSize: 13),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: qtyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'الكمية المباعة'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: priceCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'سعر البيع للوحدة (ج)'),
-                      ),
-                      const SizedBox(height: 18),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF171717),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFD4AF37)),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              '${qty.toStringAsFixed(0)} × ${unitPrice.toStringAsFixed(2)} ج',
-                              style: const TextStyle(color: Colors.white70, fontSize: 14),
+                          const SizedBox(height: 6),
+                          GestureDetector(
+                            onTap: () {
+                              HapticFeedback.heavyImpact();
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(builder: (_) => const MatchScreen()),
+                              );
+                            },
+                            child: Container(
+                              width: 210,
+                              height: 56,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(colors: [Color(0xFFFFEA00), Color(0xFFFFC400)]),
+                                borderRadius: BorderRadius.circular(6),
+                                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8, offset: Offset(0, 3))],
+                              ),
+                              child: const Center(
+                                child: Text(
+                                  'START',
+                                  style: TextStyle(color: Colors.black, fontSize: 26, fontWeight: FontWeight.w900, letterSpacing: 2),
+                                ),
+                              ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'الإجمالي: ${total.toStringAsFixed(2)} ج',
-                              style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 24, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text('✓ Join Matchmaking', style: TextStyle(color: Colors.lightGreenAccent, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ],
                       ),
-                      const SizedBox(height: 20),
-                      ElevatedButton.icon(
-                        onPressed: _sell,
-                        icon: const Icon(Icons.check),
-                        label: const Text('تسجيل البيع', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                    ),
+
+                    // BOTTOM RIGHT TABS
+                    Positioned(
+                      bottom: 12, right: 14,
+                      child: Row(
+                        children: [
+                          _lobbyTab('THEME'),
+                          _lobbyTab('S33/SEASON'),
+                          _lobbyTab('WORKSHOP'),
+                          _lobbyTab('CARDS'),
+                          _lobbyTab('INVENTORY'),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              );
-            }
-          }
-          DART_EOF
-
-          cat << 'DART_EOF' > lib/screens/purchases_screen.dart
-          import 'package:flutter/material.dart';
-          import '../db.dart';
-
-          class PurchasesScreen extends StatefulWidget {
-            const PurchasesScreen({super.key});
-            @override
-            State<PurchasesScreen> createState() => _PurchasesScreenState();
-          }
-
-          class _PurchasesScreenState extends State<PurchasesScreen> {
-            List<Map<String, dynamic>> products = [];
-            int? selectedId;
-            final qtyCtrl = TextEditingController(text: '1');
-            final costCtrl = TextEditingController();
-
-            double get qty => double.tryParse(qtyCtrl.text.trim()) ?? 0;
-            double get unitCost => double.tryParse(costCtrl.text.trim()) ?? 0;
-            double get total => qty * unitCost;
-
-            @override
-            void initState() {
-              super.initState();
-              qtyCtrl.addListener(_refresh);
-              costCtrl.addListener(_refresh);
-              _load();
-            }
-
-            void _refresh() {
-              if (mounted) setState(() {});
-            }
-
-            @override
-            void dispose() {
-              qtyCtrl.dispose();
-              costCtrl.dispose();
-              super.dispose();
-            }
-
-            Future<void> _load() async {
-              final db = await DB.database;
-              final list = await db.query('products', orderBy: 'name');
-              setState(() {
-                products = list;
-                if (selectedId != null && !products.any((e) => e['id'] == selectedId)) {
-                  selectedId = null;
-                }
-              });
-            }
-
-            Future<void> _add() async {
-              if (selectedId == null) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('اختر الصنف أولاً')));
-                return;
-              }
-              if (qty <= 0 || unitCost <= 0) {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أدخل كمية وسعر شراء صحيحين')));
-                return;
-              }
-              final db = await DB.database;
-              await db.insert('purchases', {
-                'product_id': selectedId,
-                'qty': qty,
-                'unit_cost': unitCost,
-                'total': total,
-                'date': DB.now(),
-              });
-              await db.rawUpdate(
-                'UPDATE products SET qty = qty + ?, buy_price = ? WHERE id = ?',
-                [qty, unitCost, selectedId],
-              );
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('تمت إضافة البضاعة — التكلفة: ${total.toStringAsFixed(2)} ج')),
-                );
-                qtyCtrl.text = '1';
-                costCtrl.clear();
-                setState(() => selectedId = null);
-              }
-              _load();
-            }
-
-            @override
-            Widget build(BuildContext context) {
-              return Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  title: const Text('مشتريات'),
-                  actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)],
-                ),
-                body: SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      DropdownButtonFormField<int>(
-                        value: selectedId,
-                        decoration: const InputDecoration(labelText: 'اختر الصنف'),
-                        items: products.map((prod) {
-                          final id = prod['id'] as int;
-                          return DropdownMenuItem<int>(
-                            value: id,
-                            child: Text('${prod['name']} (متاح: ${prod['qty']})'),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          setState(() {
-                            selectedId = v;
-                            if (v != null) {
-                              final prod = products.firstWhere((e) => e['id'] == v);
-                              costCtrl.text = (prod['buy_price'] as num).toString();
-                            }
-                          });
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: qtyCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'الكمية المشتراة'),
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: costCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: const InputDecoration(labelText: 'سعر الشراء للوحدة (ج)'),
-                      ),
-                      const SizedBox(height: 18),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF171717),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: const Color(0xFFD4AF37)),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              '${qty.toStringAsFixed(0)} × ${unitCost.toStringAsFixed(2)} ج',
-                              style: const TextStyle(color: Colors.white70, fontSize: 14),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'إجمالي التكلفة: ${total.toStringAsFixed(2)} ج',
-                              style: const TextStyle(color: Color(0xFFD4AF37), fontSize: 24, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      ElevatedButton.icon(
-                        onPressed: _add,
-                        icon: const Icon(Icons.add),
-                        label: const Text('إضافة للمخزون', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-          }
-          DART_EOF
-
-          cat << 'DART_EOF' > lib/screens/expenses_screen.dart
-          import 'package:flutter/material.dart';
-          import '../db.dart';
-
-          class ExpensesScreen extends StatefulWidget {
-            const ExpensesScreen({super.key});
-            @override
-            State<ExpensesScreen> createState() => _ExpensesScreenState();
-          }
-
-          class _ExpensesScreenState extends State<ExpensesScreen> {
-            List<Map<String, dynamic>> items = [];
-            @override
-            void initState() {
-              super.initState();
-              _load();
-            }
-
-            Future<void> _load() async {
-              final db = await DB.database;
-              items = await db.query('expenses', orderBy: 'date DESC');
-              setState(() {});
-            }
-
-            Future<void> _add() async {
-              final titleCtrl = TextEditingController();
-              final amountCtrl = TextEditingController();
-              await showDialog(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  backgroundColor: const Color(0xFF171717),
-                  title: const Text('إضافة مصروف', style: TextStyle(color: Color(0xFFD4AF37))),
-                  content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'البيان')),
-                      TextField(controller: amountCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'المبلغ')),
-                    ],
-                  ),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-                    ElevatedButton(
-                      onPressed: () async {
-                        final amount = double.tryParse(amountCtrl.text) ?? 0;
-                        if (amount <= 0) return;
-                        final db = await DB.database;
-                        await db.insert('expenses', {'title': titleCtrl.text.trim(), 'amount': amount, 'date': DB.now()});
-                        if (mounted) Navigator.pop(dialogContext);
-                        _load();
-                      },
-                      child: const Text('حفظ'),
                     ),
                   ],
                 ),
               );
             }
 
-            @override
-            Widget build(BuildContext context) {
-              return Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  title: const Text('المصروفات'),
-                  actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)],
+            Widget _miniAvatar(Color c, String lvl) {
+              return Container(
+                width: 38, height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.amber, width: 1.5),
+                  color: c.withAlpha(160),
                 ),
-                floatingActionButton: FloatingActionButton(onPressed: _add, child: const Icon(Icons.add)),
-                body: items.isEmpty
-                    ? const Center(child: Text('لا توجد مصروفات', style: TextStyle(color: Colors.white70)))
-                    : ListView.builder(
-                        itemCount: items.length,
-                        itemBuilder: (_, i) {
-                          final e = items[i];
-                          return ListTile(
-                            leading: const Icon(Icons.payments, color: Colors.redAccent),
-                            title: Text(e['title'], style: const TextStyle(color: Colors.white)),
-                            subtitle: Text((e['date'] as String).substring(0, 10), style: const TextStyle(color: Colors.white60)),
-                            trailing: Text('${e['amount']} ج', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent)),
-                          );
-                        },
-                      ),
+                child: Center(
+                  child: Text(lvl, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                ),
+              );
+            }
+
+            Widget _lobbyTab(String label) {
+              return Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Text(
+                  label,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold, shadows: [Shadow(color: Colors.black, blurRadius: 4)]),
+                ),
               );
             }
           }
-          DART_EOF
 
-          cat << 'DART_EOF' > lib/screens/reports_screen.dart
-          import 'package:flutter/material.dart';
-          import '../db.dart';
-
-          class ReportsScreen extends StatefulWidget {
-            const ReportsScreen({super.key});
+          class LobbyPainter extends CustomPainter {
             @override
-            State<ReportsScreen> createState() => _ReportsScreenState();
+            void paint(Canvas canvas, Size size) {
+              final w = size.width;
+              final h = size.height;
+
+              // Arena sky/wall gradient
+              final bgRect = Rect.fromLTWH(0, 0, w, h);
+              canvas.drawRect(
+                bgRect,
+                Paint()
+                  ..shader = const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF2B2D42), Color(0xFF8D6E63), Color(0xFFD7CCC8), Color(0xFF8D6E63)],
+                    stops: [0.0, 0.35, 0.62, 0.78],
+                  ).createShader(bgRect),
+              );
+
+              // Stadium arches & pillars (gold/white)
+              final archPaint = Paint()..color = const Color(0x88FFF8E1)..style = PaintingStyle.stroke..strokeWidth = 14;
+              canvas.drawArc(Rect.fromLTWH(w * 0.45, -h * 0.15, w * 0.55, h * 0.85), math.pi, math.pi, false, archPaint);
+              canvas.drawArc(Rect.fromLTWH(w * 0.52, -h * 0.05, w * 0.42, h * 0.72), math.pi, math.pi, false, Paint()..color = const Color(0x66FFD54F)..style = PaintingStyle.stroke..strokeWidth = 10);
+
+              // Floor stage
+              final floorRect = Rect.fromLTWH(0, h * 0.72, w, h * 0.28);
+              canvas.drawRect(
+                floorRect,
+                Paint()
+                  ..shader = const LinearGradient(
+                    colors: [Color(0xFF5D4037), Color(0xFF3E2723), Color(0xFF21120F)],
+                  ).createShader(floorRect),
+              );
+
+              // Red Jet on Left
+              final jetX = w * 0.16;
+              final jetY = h * 0.64;
+              final jetPaint = Paint()..color = const Color(0xFFC62828);
+              final jetPath = Path()
+                ..moveTo(jetX - 95, jetY + 25)
+                ..lineTo(jetX + 75, jetY - 8)
+                ..lineTo(jetX + 115, jetY + 12)
+                ..lineTo(jetX + 20, jetY + 34)
+                ..lineTo(jetX - 35, jetY + 58)
+                ..close();
+              canvas.drawPath(jetPath, jetPaint);
+              canvas.drawPath(
+                Path()
+                  ..moveTo(jetX - 20, jetY + 15)
+                  ..lineTo(jetX + 25, jetY - 28)
+                  ..lineTo(jetX + 45, jetY + 2)
+                  ..close(),
+                Paint()..color = const Color(0xFFE53935),
+              );
+              // Jet white nose pattern
+              for (int i = 0; i < 5; i++) {
+                canvas.drawCircle(Offset(jetX + 15 + i * 14, jetY + 5 + (i % 2) * 6), 4, Paint()..color = Colors.white70);
+              }
+
+              // Golden Trophy behind character
+              final tx = w * 0.56;
+              final ty = h * 0.45;
+              canvas.drawRect(Rect.fromLTWH(tx - 10, ty + 26, 20, 8), Paint()..color = const Color(0xFFD4AF37));
+              canvas.drawRect(Rect.fromLTWH(tx - 5, ty + 14, 10, 14), Paint()..color = const Color(0xFFFFD600));
+              final cup = Path()
+                ..moveTo(tx - 18, ty - 12)
+                ..lineTo(tx + 18, ty - 12)
+                ..quadraticBezierTo(tx + 14, ty + 16, tx, ty + 16)
+                ..quadraticBezierTo(tx - 14, ty + 16, tx - 18, ty - 12)
+                ..close();
+              canvas.drawPath(cup, Paint()..color = const Color(0xFFFFD600));
+
+              // ============ CHARACTER (FEMALE PUBG-STYLE) ============
+              final cx = w * 0.49;
+              final gy = h * 0.90; // ground level feet
+
+              // Golden light rings around feet
+              canvas.drawOval(
+                Rect.fromCenter(center: Offset(cx, gy + 2), width: 160, height: 34),
+                Paint()..color = const Color(0x55FFD600)..style = PaintingStyle.stroke..strokeWidth = 3,
+              );
+
+              // Legs (skin)
+              final skinPaint = Paint()..color = const Color(0xFFF2C8A2);
+              // Left leg
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 26, gy - 165, 18, 145), const Radius.circular(8)),
+                skinPaint,
+              );
+              // Right leg
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx + 8, gy - 165, 18, 145), const Radius.circular(8)),
+                skinPaint,
+              );
+
+              // White slide slippers/sandals
+              final slipperPaint = Paint()..color = Colors.white;
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 30, gy - 24, 24, 14), const Radius.circular(5)), slipperPaint);
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx + 6, gy - 24, 24, 14), const Radius.circular(5)), slipperPaint);
+              canvas.drawLine(Offset(cx - 26, gy - 20), Offset(cx - 10, gy - 20), Paint()..color = Colors.black26..strokeWidth = 3);
+              canvas.drawLine(Offset(cx + 10, gy - 20), Offset(cx + 26, gy - 20), Paint()..color = Colors.black26..strokeWidth = 3);
+
+              // Black Shorts
+              final blackCloth = Paint()..color = const Color(0xFF111111);
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 34, gy - 245, 68, 92), const Radius.circular(8)),
+                blackCloth,
+              );
+              // Shorts split line
+              canvas.drawLine(Offset(cx, gy - 180), Offset(cx, gy - 154), Paint()..color = Colors.grey.shade800..strokeWidth = 2);
+
+              // Black T-Shirt
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 38, gy - 365, 76, 130), const Radius.circular(12)),
+                blackCloth,
+              );
+
+              // Arms (skin) holding rifle
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 58, gy - 350, 20, 48), const Radius.circular(8)),
+                skinPaint,
+              );
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx + 38, gy - 350, 20, 48), const Radius.circular(8)),
+                skinPaint,
+              );
+              // Forearms
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx - 54, gy - 310, 18, 60), const Radius.circular(8)),
+                skinPaint,
+              );
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(Rect.fromLTWH(cx + 26, gy - 320, 18, 62), const Radius.circular(8)),
+                skinPaint,
+              );
+
+              // Neck & Head
+              canvas.drawRect(Rect.fromLTWH(cx - 8, gy - 385, 16, 22), skinPaint);
+              canvas.drawOval(
+                Rect.fromCenter(center: Offset(cx, gy - 410), width: 44, height: 52),
+                skinPaint,
+              );
+
+              // Hair (black twin tails / pigtails)
+              final hairPaint = Paint()..color = const Color(0xFF1A1615);
+              // Top hair cap & bangs
+              canvas.drawArc(
+                Rect.fromCenter(center: Offset(cx, gy - 418), width: 50, height: 46),
+                math.pi, math.pi, true, hairPaint,
+              );
+              // Left pigtail
+              canvas.drawOval(Rect.fromCenter(center: Offset(cx - 34, gy - 398), width: 22, height: 54), hairPaint);
+              // Right pigtail
+              canvas.drawOval(Rect.fromCenter(center: Offset(cx + 34, gy - 398), width: 22, height: 54), hairPaint);
+              // Hair ties (gold/red)
+              canvas.drawCircle(Offset(cx - 25, gy - 422), 4.5, Paint()..color = const Color(0xFFD4AF37));
+              canvas.drawCircle(Offset(cx + 25, gy - 422), 4.5, Paint()..color = const Color(0xFFD4AF37));
+
+              // Face features (eyes)
+              final eyePaint = Paint()..color = const Color(0xFF1A1615);
+              canvas.drawCircle(Offset(cx - 9, gy - 408), 2.5, eyePaint);
+              canvas.drawCircle(Offset(cx + 9, gy - 408), 2.5, eyePaint);
+              // Small smile
+              canvas.drawArc(Rect.fromCenter(center: Offset(cx, gy - 396), width: 10, height: 6), 0.2, 2.7, false, Paint()..color = Colors.redAccent..strokeWidth = 1.5..style = PaintingStyle.stroke);
+
+              // ============ M416 RIFLE (ICE BLUE/SILVER) ============
+              canvas.save();
+              canvas.translate(cx + 2, gy - 315);
+              canvas.rotate(-0.28);
+              final gunBody = Paint()..color = const Color(0xFF90CAF9);
+              final gunDark = Paint()..color = const Color(0xFF37474F);
+              // Stock
+              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-95, -10, 48, 24), const Radius.circular(5)), gunDark);
+              // Receiver / body
+              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-50, -14, 85, 26), const Radius.circular(4)), gunBody);
+              // Magazine
+              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-12, 10, 20, 36), const Radius.circular(4)), gunDark);
+              // Handguard
+              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(35, -11, 55, 20), const Radius.circular(4)), const Color(0xFF64B5F6).let((c) => Paint()..color = c));
+              // Barrel & muzzle
+              canvas.drawRect(const Rect.fromLTWH(90, -5, 45, 7), gunDark);
+              // Scope/sight on top
+              canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-15, -25, 42, 12), const Radius.circular(3)), gunDark);
+              canvas.restore();
+
+              // ============ LITTLE DOG (SHIBA IN BLACK JACKET) ============
+              final dx = cx + 105;
+              final dy = gy - 12;
+              // Dog body in black jacket
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(dx - 24, dy - 48, 48, 46), const Radius.circular(18)), Paint()..color = const Color(0xFF212121));
+              // Dog head (tan/orange)
+              final dogFur = Paint()..color = const Color(0xFFE6A15C);
+              canvas.drawCircle(Offset(dx, dy - 70), 26, dogFur);
+              // White cheeks/muzzle
+              canvas.drawCircle(Offset(dx - 8, dy - 64), 11, Paint()..color = const Color(0xFFFFF3E0));
+              canvas.drawCircle(Offset(dx + 8, dy - 64), 11, Paint()..color = const Color(0xFFFFF3E0));
+              // Ears
+              canvas.drawPath(
+                Path()..moveTo(dx - 22, dy - 86)..lineTo(dx - 26, dy - 110)..lineTo(dx - 8, dy - 92)..close(),
+                dogFur,
+              );
+              canvas.drawPath(
+                Path()..moveTo(dx + 22, dy - 86)..lineTo(dx + 26, dy - 110)..lineTo(dx + 8, dy - 92)..close(),
+                dogFur,
+              );
+              // Dog eyes & nose
+              canvas.drawCircle(Offset(dx - 9, dy - 74), 3, Paint()..color = Colors.black);
+              canvas.drawCircle(Offset(dx + 9, dy - 74), 3, Paint()..color = Colors.black);
+              canvas.drawCircle(Offset(dx, dy - 64), 4, Paint()..color = Colors.black);
+              // Dog paws
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(dx - 20, dy - 6, 14, 8), const Radius.circular(4)), Paint()..color = const Color(0xFFFFF3E0));
+              canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(dx + 6, dy - 6, 14, 8), const Radius.circular(4)), Paint()..color = const Color(0xFFFFF3E0));
+            }
+
+            @override
+            bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
           }
 
-          class _ReportsScreenState extends State<ReportsScreen> {
-            Map<String, double> r = {};
+          // Helper extension for quick color paint
+          extension ColorExt on Color {
+            T let<T>(T Function(Color) fn) => fn(this);
+          }
+
+          // ============================================================
+          // 2. MATCH SCREEN (3D THIRD-PERSON BATTLE ROYALE)
+          // ============================================================
+          enum WeaponType { m416, ump45, kar98k, shotgun }
+
+          class WeaponInfo {
+            final String name;
+            final double damage;
+            final int fireRateTicks;
+            final int magSize;
+            final double spread;
+            final double recoil;
+            final bool auto;
+            final Color tracerColor;
+
+            const WeaponInfo({
+              required this.name,
+              required this.damage,
+              required this.fireRateTicks,
+              required this.magSize,
+              required this.spread,
+              required this.recoil,
+              required this.auto,
+              required this.tracerColor,
+            });
+          }
+
+          const Map<WeaponType, WeaponInfo> kGuns = {
+            WeaponType.m416: WeaponInfo(
+              name: 'M416',
+              damage: 24,
+              fireRateTicks: 6,
+              magSize: 35,
+              spread: 0.035,
+              recoil: 0.012,
+              auto: true,
+              tracerColor: Color(0xFF81D4FA),
+            ),
+            WeaponType.ump45: WeaponInfo(
+              name: 'UMP45',
+              damage: 18,
+              fireRateTicks: 5,
+              magSize: 40,
+              spread: 0.05,
+              recoil: 0.009,
+              auto: true,
+              tracerColor: Color(0xFFFFF176),
+            ),
+            WeaponType.kar98k: WeaponInfo(
+              name: 'Kar98K',
+              damage: 85,
+              fireRateTicks: 55,
+              magSize: 5,
+              spread: 0.008,
+              recoil: 0.04,
+              auto: false,
+              tracerColor: Color(0xFFFFD54F),
+            ),
+            WeaponType.shotgun: WeaponInfo(
+              name: 'S686',
+              damage: 16,
+              fireRateTicks: 32,
+              magSize: 8,
+              spread: 0.16,
+              recoil: 0.03,
+              auto: false,
+              tracerColor: Color(0xFFFF8A65),
+            ),
+          };
+
+          class Vec3 {
+            double x, y, z; // x right, y up, z forward in world
+            Vec3(this.x, this.y, this.z);
+          }
+
+          class Box3D {
+            final double x, z; // center
+            final double w, d, h; // width, depth, height
+            final int type; // 0 building, 1 crate, 2 rock/compound
+            final Color color;
+            Box3D(this.x, this.z, this.w, this.d, this.h, this.type, this.color);
+          }
+
+          class Tree3D {
+            final double x, z, r, h;
+            Tree3D(this.x, this.z, this.r, this.h);
+          }
+
+          class Bot3D {
+            final int id;
+            double x, y, z;
+            double yaw;
+            double hp, maxHp;
+            double armor;
+            WeaponType weapon;
+            int magAmmo;
+            int fireCooldown;
+            int reloadTimer;
+            double moveAngle;
+            int aiTimer;
+            bool alive;
+            bool flash;
+
+            Bot3D({
+              required this.id,
+              required this.x,
+              required this.z,
+              required this.weapon,
+            })  : y = 0,
+                yaw = 0,
+                maxHp = 100,
+                hp = 100,
+                armor = 35,
+                magAmmo = 30,
+                fireCooldown = 20,
+                reloadTimer = 0,
+                moveAngle = 0,
+                aiTimer = 40,
+                alive = true,
+                flash = false;
+          }
+
+          class LootBox3D {
+            final double x, z;
+            final String kind;
+            bool taken;
+            LootBox3D(this.x, this.z, this.kind) : taken = false;
+          }
+
+          class Tracer3D {
+            Vec3 from, to;
+            int life;
+            final Color color;
+            Tracer3D(this.from, this.to, this.color) : life = 6;
+          }
+
+          class DamageFloat3D {
+            double x, y, z;
+            final String text;
+            final Color color;
+            int life;
+            DamageFloat3D(this.x, this.y, this.z, this.text, this.color) : life = 35;
+          }
+
+          class MatchScreen extends StatefulWidget {
+            const MatchScreen({super.key});
+            @override
+            State<MatchScreen> createState() => _MatchScreenState();
+          }
+
+          class _MatchScreenState extends State<MatchScreen> {
+            final math.Random rnd = math.Random();
+            Timer? loop;
+
+            // Player state (world X/Z horizontal, Y vertical)
+            double px = 0, py = 0, pz = 0;
+            double pYaw = 0; // radians facing
+            double pPitch = 0;
+            double pVelY = 0;
+            bool isJumping = false;
+            bool isCrouching = false;
+            bool isProne = false;
+            bool isADS = false;
+
+            // Player combat
+            double hp = 100;
+            double armor = 50;
+            int medkits = 2;
+            int kills = 0;
+            int totalAlive = 16;
+
+            WeaponType curWeapon = WeaponType.m416;
+            int magAmmo = 35;
+            int reserveAmmo = 180;
+            int fireTimer = 0;
+            int reloadTimer = 0;
+            int healTimer = 0;
+            double muzzleFlash = 0;
+            double hitMarker = 0;
+
+            // Camera (TPP behind right shoulder)
+            Vec3 camPos = Vec3(0, 2.4, -4.2);
+            double camYaw = 0;
+            double camPitch = 0.05;
+            double camFov = 75.0;
+
+            // World entities
+            final double worldRadius = 280.0;
+            final List<Box3D> boxes = [];
+            final List<Tree3D> trees = [];
+            final List<Bot3D> bots = [];
+            final List<LootBox3D> loots = [];
+            final List<Tracer3D> tracers = [];
+            final List<DamageFloat3D> dmgFloats = [];
+            final List<String> killFeed = [];
+
+            // Zone
+            double zoneX = 0, zoneZ = 0, zoneR = 240;
+            double targetZoneX = 0, targetZoneZ = 0, targetZoneR = 100;
+            int zonePhase = 0;
+            int zoneTimer = 0;
+            bool zoneShrinking = false;
+
+            // Airdrop
+            double? airdropX, airdropZ;
+            bool airdropLanded = false;
+            bool airdropOpened = false;
+            int airdropTimer = 500;
+
+            // Controls
+            Offset leftStick = Offset.zero;
+            bool leftActive = false;
+            Offset rightLookDelta = Offset.zero;
+            bool firing = false;
+            bool autoRun = false;
+
+            // State
+            bool paused = false;
+            bool gameOver = false;
+            bool victory = false;
+            double totalDamage = 0;
+            int elapsedSeconds = 0;
+
+            // Screen size for camera projection
+            double screenW = 800, screenH = 400;
+            double focal = 450;
+
             @override
             void initState() {
               super.initState();
-              _load();
+              _initMatch();
+              loop = Timer.periodic(const Duration(milliseconds: 16), (_) => _tick());
             }
 
-            Future<void> _load() async {
-              final db = await DB.database;
-              final sales = await db.rawQuery('SELECT COALESCE(SUM(total),0) AS v FROM sales');
-              final cogs = await db.rawQuery('SELECT COALESCE(SUM(cost_at_sale * qty),0) AS v FROM sales');
-              final gross = await db.rawQuery('SELECT COALESCE(SUM((unit_price - cost_at_sale) * qty),0) AS v FROM sales');
-              final exp = await db.rawQuery('SELECT COALESCE(SUM(amount),0) AS v FROM expenses');
-              final inv = await db.rawQuery('SELECT COALESCE(SUM(qty * buy_price),0) AS v FROM products');
-              final s = (sales.first['v'] as num).toDouble();
-              final g = (gross.first['v'] as num).toDouble();
-              final e = (exp.first['v'] as num).toDouble();
-              final net = g - e;
-              setState(() {
-                r = {
-                  'sales': s,
-                  'cogs': (cogs.first['v'] as num).toDouble(),
-                  'gross': g,
-                  'expenses': e,
-                  'net': net,
-                  'ratio': s > 0 ? (net / s) * 100 : 0,
-                  'inv': (inv.first['v'] as num).toDouble(),
-                };
-              });
+            void _initMatch() {
+              px = 0; py = 0; pz = 0;
+              pYaw = 0; pPitch = 0; pVelY = 0;
+              isJumping = false; isCrouching = false; isProne = false; isADS = false;
+              hp = 100; armor = 50; medkits = 2; kills = 0;
+              totalAlive = 16;
+              curWeapon = WeaponType.m416;
+              magAmmo = 35; reserveAmmo = 180;
+              fireTimer = 0; reloadTimer = 0; healTimer = 0;
+              muzzleFlash = 0; hitMarker = 0;
+              camYaw = 0; camPitch = 0.04; camFov = 75;
+              totalDamage = 0; elapsedSeconds = 0;
+              gameOver = false; victory = false; paused = false;
+              leftStick = Offset.zero; firing = false;
+
+              boxes.clear();
+              trees.clear();
+              bots.clear();
+              loots.clear();
+              tracers.clear();
+              dmgFloats.clear();
+              killFeed.clear();
+
+              zoneX = 0; zoneZ = 0; zoneR = 245;
+              targetZoneX = 0; targetZoneZ = 0; targetZoneR = 95;
+              zonePhase = 0; zoneTimer = 0; zoneShrinking = false;
+
+              airdropX = null; airdropZ = null;
+              airdropLanded = false; airdropOpened = false; airdropTimer = 450;
+
+              // Generate buildings (Pochinki/PUBG-like compounds)
+              final houseColors = [Color(0xFF8D6E63), Color(0xFF795548), Color(0xFF6D4C41)];
+              for (int i = 0; i < 28; i++) {
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double dist = 18 + rnd.nextDouble() * 200;
+                double bx = math.cos(ang) * dist;
+                double bz = math.sin(ang) * dist;
+                double bw = 7 + rnd.nextDouble() * 7;
+                double bd = 7 + rnd.nextDouble() * 7;
+                double bh = 3.8 + rnd.nextDouble() * 3.2;
+                boxes.add(Box3D(bx, bz, bw, bd, bh, 0, houseColors[i % houseColors.length]));
+              }
+
+              // Crates & small cover
+              for (int i = 0; i < 45; i++) {
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double dist = 8 + rnd.nextDouble() * 220;
+                double bx = math.cos(ang) * dist;
+                double bz = math.sin(ang) * dist;
+                if ((bx * bx + bz * bz) < 36) continue;
+                boxes.add(Box3D(bx, bz, 2.2, 2.2, 1.6, 1, const Color(0xFFD4AF37)));
+              }
+
+              // Trees
+              for (int i = 0; i < 65; i++) {
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double dist = 14 + rnd.nextDouble() * 225;
+                trees.add(Tree3D(math.cos(ang) * dist, math.sin(ang) * dist, 1.4, 5.5 + rnd.nextDouble() * 2.5));
+              }
+
+              // Bots (15 enemies)
+              final botWeapons = [
+                WeaponType.m416,
+                WeaponType.ump45,
+                WeaponType.ump45,
+                WeaponType.kar98k,
+                WeaponType.shotgun,
+              ];
+              for (int i = 1; i <= 15; i++) {
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double dist = 22 + rnd.nextDouble() * 170;
+                bots.add(Bot3D(
+                  id: i,
+                  x: math.cos(ang) * dist,
+                  z: math.sin(ang) * dist,
+                  weapon: botWeapons[rnd.nextInt(botWeapons.length)],
+                ));
+              }
+
+              // Loots
+              final lootKinds = ['med', 'ammo', 'armor', 'm416', 'ump45', 'kar98k', 'shotgun'];
+              for (int i = 0; i < 36; i++) {
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double dist = 8 + rnd.nextDouble() * 170;
+                loots.add(LootBox3D(math.cos(ang) * dist, math.sin(ang) * dist, lootKinds[i % lootKinds.length]));
+              }
             }
 
-            Widget _row(String label, String value, {Color? color}) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(label, style: const TextStyle(fontSize: 16, color: Colors.white70)),
-                    Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color ?? Colors.white)),
-                  ],
-                ),
-              );
+            void _tick() {
+              if (paused || gameOver) return;
+
+              elapsedSeconds++;
+              final gun = kGuns[curWeapon]!;
+
+              // 1. Rotate camera by right swipe
+              if (rightLookDelta != Offset.zero) {
+                camYaw += rightLookDelta.dx * 0.0045;
+                camPitch = (camPitch - rightLookDelta.dy * 0.0035).clamp(-0.45, 0.55);
+                pYaw = camYaw;
+                rightLookDelta = Offset.zero;
+              }
+
+              // 2. Movement from left joystick
+              double moveSpeed = isProne ? 2.2 : (isCrouching ? 3.2 : (autoRun ? 6.8 : 5.2));
+              if (isADS) moveSpeed *= 0.65;
+
+              if (leftStick.distance > 8) {
+                double nx = (leftStick.dx / 55.0).clamp(-1.0, 1.0);
+                double ny = (leftStick.dy / 55.0).clamp(-1.0, 1.0);
+                double moveAng = math.atan2(ny, nx) + camYaw + math.pi / 2;
+                double dx = math.cos(moveAng) * moveSpeed * nx.abs() * 0.09;
+                double dz = math.sin(moveAng) * moveSpeed * ny.abs() * 0.09;
+                _movePlayer(dx, dz);
+              } else if (autoRun) {
+                _movePlayer(math.cos(camYaw) * moveSpeed * 0.085, math.sin(camYaw) * moveSpeed * 0.085);
+              }
+
+              // 3. Jump physics
+              if (isJumping) {
+                pVelY -= 0.24;
+                py += pVelY;
+                if (py <= 0) {
+                  py = 0;
+                  pVelY = 0;
+                  isJumping = false;
+                }
+              }
+
+              // 4. Camera position (PUBG Third-Person over-the-shoulder)
+              double camDist = isADS ? 2.0 : (isProne ? 3.8 : 3.9);
+              double shoulderOffset = isADS ? 0.65 : 1.05;
+              double camHeight = (isProne ? 0.65 : (isCrouching ? 1.35 : 2.15)) + py + camPitch * 2.0;
+
+              double rightX = math.cos(camYaw + math.pi / 2);
+              double rightZ = math.sin(camYaw + math.pi / 2);
+              double backX = math.cos(camYaw);
+              double backZ = math.sin(camYaw);
+
+              camPos.x = px - backX * camDist + rightX * shoulderOffset;
+              camPos.y = camHeight;
+              camPos.z = pz - backZ * camDist + rightZ * shoulderOffset;
+
+              // 5. Weapon firing
+              if (fireTimer > 0) fireTimer--;
+              if (hitMarker > 0) hitMarker -= 0.08;
+              if (muzzleFlash > 0) muzzleFlash -= 0.14;
+
+              if (reloadTimer > 0) {
+                reloadTimer--;
+                if (reloadTimer == 0) {
+                  int need = gun.magSize - magAmmo;
+                  int take = math.min(need, reserveAmmo);
+                  magAmmo += take;
+                  reserveAmmo -= take;
+                }
+              }
+
+              if (healTimer > 0) {
+                healTimer--;
+                if (healTimer == 0) {
+                  hp = (hp + 45).clamp(0, 100);
+                  _addFloat(px, py + 2.2, pz, '+45 HP', Colors.greenAccent);
+                }
+              }
+
+              if (firing && fireTimer == 0 && reloadTimer == 0) {
+                if (magAmmo > 0) {
+                  magAmmo--;
+                  fireTimer = gun.fireRateTicks;
+                  muzzleFlash = 1.0;
+                  _shootPlayer(gun);
+                  if (!gun.auto) firing = false;
+                } else if (reserveAmmo > 0) {
+                  _startReload();
+                }
+              }
+
+              // 6. Zone shrink logic
+              _updateZone();
+
+              // Zone damage to player
+              if (_dist2D(px, pz, zoneX, zoneZ) > zoneR && elapsedSeconds % 30 == 0) {
+                hp -= 3;
+                if (hp <= 0) _endMatch(false);
+              }
+
+              // 7. Bots update
+              _updateBots();
+
+              // 8. Tracers & damage floats
+              for (final t in tracers) { t.life--; }
+              tracers.removeWhere((t) => t.life <= 0);
+
+              for (final d in dmgFloats) {
+                d.y += 0.03;
+                d.life--;
+              }
+              dmgFloats.removeWhere((d) => d.life <= 0);
+
+              // 9. Loot pickup
+              for (final l in loots) {
+                if (l.taken) continue;
+                if (_dist2D(px, pz, l.x, l.z) < 3.2) {
+                  _pickup(l);
+                }
+              }
+
+              // 10. Airdrop
+              _updateAirdrop();
+
+              // 11. Check win
+              totalAlive = bots.length + 1;
+              if (bots.isEmpty && !gameOver) {
+                _endMatch(true);
+              }
+
+              if (mounted) setState(() {});
+            }
+
+            void _movePlayer(double dx, double dz) {
+              double nx = (px + dx).clamp(-worldRadius, worldRadius);
+              double nz = (pz + dz).clamp(-worldRadius, worldRadius);
+
+              // Collide with boxes
+              for (final b in boxes) {
+                double hw = b.w / 2 + 0.65;
+                double hd = b.d / 2 + 0.65;
+                if ((nx - b.x).abs() < hw && (nz - b.z).abs() < hd) {
+                  return;
+                }
+              }
+              px = nx;
+              pz = nz;
+            }
+
+            void _shootPlayer(WeaponInfo gun) {
+              pYaw = camYaw;
+              double dirX = math.cos(camYaw);
+              double dirZ = math.sin(camYaw);
+              double aimPitch = camPitch;
+
+              Vec3 muzzle = Vec3(px + dirX * 1.2, py + (isProne ? 0.35 : (isCrouching ? 1.15 : 1.55)), pz + dirZ * 1.2);
+              Vec3 hitPoint = Vec3(muzzle.x + dirX * 45, muzzle.y + aimPitch * 32, muzzle.z + dirZ * 45);
+
+              // Check bots hit along aim ray
+              Bot3D? bestBot;
+              double bestProj = 999;
+              for (final b in bots) {
+                if (!b.alive) continue;
+                double vx = b.x - px;
+                double vz = b.z - pz;
+                double dist = math.sqrt(vx * vx + vz * vz);
+                if (dist > 95) continue;
+                double dot = (vx * dirX + vz * dirZ) / (dist + 0.001);
+                // Aim assist cone
+                double cone = isADS ? 0.996 : 0.985;
+                if (dot > cone) {
+                  if (dist < bestProj) {
+                    bestProj = dist;
+                    bestBot = b;
+                  }
+                }
+              }
+
+              if (bestBot != null) {
+                hitPoint = Vec3(bestBot.x, 1.35, bestBot.z);
+                double dmg = gun.damage;
+                if (bestBot.armor > 0) {
+                  double abs = math.min(bestBot.armor, dmg * 0.4);
+                  bestBot.armor -= abs;
+                  dmg -= abs;
+                }
+                bestBot.hp -= dmg;
+                bestBot.flash = true;
+                totalDamage += dmg;
+                hitMarker = 1.0;
+                _addFloat(bestBot.x, 2.1, bestBot.z, '-${dmg.toInt()}', const Color(0xFFFFD54F));
+                HapticFeedback.lightImpact();
+                if (bestBot.hp <= 0) {
+                  _killBot(bestBot, 'أنت');
+                }
+              }
+
+              tracers.add(Tracer3D(muzzle, hitPoint, gun.tracerColor));
+            }
+
+            void _startReload() {
+              if (reloadTimer > 0) return;
+              final gun = kGuns[curWeapon]!;
+              if (magAmmo >= gun.magSize || reserveAmmo <= 0) return;
+              reloadTimer = curWeapon == WeaponType.kar98k ? 90 : 65;
+            }
+
+            void _useMedkit() {
+              if (medkits <= 0 || healTimer > 0 || hp >= 100) return;
+              medkits--;
+              healTimer = 60;
+            }
+
+            void _toggleADS() {
+              isADS = !isADS;
+              if (isADS) {
+                isCrouching = false;
+                isProne = false;
+              }
+            }
+
+            void _toggleCrouch() {
+              isCrouching = !isCrouching;
+              if (isCrouching) {
+                isProne = false;
+                isADS = false;
+              }
+            }
+
+            void _toggleProne() {
+              isProne = !isProne;
+              if (isProne) {
+                isCrouching = false;
+                isADS = false;
+              }
+            }
+
+            void _jump() {
+              if (!isJumping && !isProne) {
+                isJumping = true;
+                pVelY = 4.2;
+                HapticFeedback.selectionClick();
+              }
+            }
+
+            void _updateZone() {
+              zoneTimer++;
+              if (zoneTimer > 550 && zonePhase < 5) {
+                zoneTimer = 0;
+                zoneShrinking = true;
+                zonePhase++;
+                targetZoneR = math.max(55, zoneR * 0.62);
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double shift = (zoneR - targetZoneR) * 0.45;
+                targetZoneX = (zoneX + math.cos(ang) * shift).clamp(-worldRadius + targetZoneR, worldRadius - targetZoneR);
+                targetZoneZ = (zoneZ + math.sin(ang) * shift).clamp(-worldRadius + targetZoneR, worldRadius - targetZoneR);
+              }
+              if (zoneShrinking) {
+                zoneR += (targetZoneR - zoneR) * 0.006;
+                zoneX += (targetZoneX - zoneX) * 0.006;
+                zoneZ += (targetZoneZ - zoneZ) * 0.006;
+                if ((zoneR - targetZoneR).abs() < 1.5) {
+                  zoneR = targetZoneR;
+                  zoneShrinking = false;
+                }
+              }
+            }
+
+            void _updateBots() {
+              for (final b in bots) {
+                if (!b.alive) continue;
+                b.flash = false;
+                if (b.fireCooldown > 0) b.fireCooldown--;
+                if (b.reloadTimer > 0) {
+                  b.reloadTimer--;
+                  if (b.reloadTimer == 0) {
+                    b.magAmmo = kGuns[b.weapon]!.magSize;
+                  }
+                }
+
+                // Find nearest target (player or another bot)
+                double bestDist = 65.0;
+                bool targetIsPlayer = false;
+                double tx = px, tz = pz;
+                Bot3D? otherBot;
+
+                double dp = _dist2D(b.x, b.z, px, pz);
+                if (dp < bestDist) {
+                  bestDist = dp;
+                  tx = px; tz = pz;
+                  targetIsPlayer = true;
+                }
+
+                for (final ob in bots) {
+                  if (ob.id == b.id || !ob.alive) continue;
+                  double d = _dist2D(b.x, b.z, ob.x, ob.z);
+                  if (d < bestDist) {
+                    bestDist = d;
+                    tx = ob.x; tz = ob.z;
+                    targetIsPlayer = false;
+                    otherBot = ob;
+                  }
+                }
+
+                double zoneDist = _dist2D(b.x, b.z, zoneX, zoneZ);
+                if (zoneDist > zoneR - 12) {
+                  double ang = math.atan2(zoneZ - b.z, zoneX - b.x);
+                  b.x += math.cos(ang) * 0.18;
+                  b.z += math.sin(ang) * 0.18;
+                } else if (bestDist < 65.0) {
+                  b.yaw = math.atan2(tz - b.z, tx - b.x);
+                  double desired = b.weapon == WeaponType.shotgun ? 12 : (b.weapon == WeaponType.kar98k ? 45 : 24);
+                  if (bestDist > desired + 5) {
+                    b.x += math.cos(b.yaw) * 0.12;
+                    b.z += math.sin(b.yaw) * 0.12;
+                  } else if (bestDist < desired - 5) {
+                    b.x -= math.cos(b.yaw) * 0.10;
+                    b.z -= math.sin(b.yaw) * 0.10;
+                  }
+                  // Strafe
+                  double strafe = b.yaw + math.pi / 2;
+                  b.x += math.cos(strafe) * 0.07 * ((b.id % 2 == 0) ? 1 : -1);
+                  b.z += math.sin(strafe) * 0.07 * ((b.id % 2 == 0) ? 1 : -1);
+
+                  if (b.fireCooldown == 0 && b.reloadTimer == 0 && bestDist < 55) {
+                    if (b.magAmmo > 0) {
+                      b.magAmmo--;
+                      final bg = kGuns[b.weapon]!;
+                      b.fireCooldown = bg.fireRateTicks + 14 + rnd.nextInt(16);
+                      double err = (rnd.nextDouble() - 0.5) * 0.18;
+                      double a = b.yaw + err;
+                      Vec3 start = Vec3(b.x, 1.5, b.z);
+                      Vec3 end = Vec3(b.x + math.cos(a) * 55, 1.5, b.z + math.sin(a) * 55);
+                      tracers.add(Tracer3D(start, end, const Color(0xFFFF5252)));
+
+                      double hitChance = 0.34;
+                      if (rnd.nextDouble() < hitChance) {
+                        if (targetIsPlayer) {
+                          double dmg = bg.damage * 0.55;
+                          if (armor > 0) {
+                            double abs = math.min(armor, dmg * 0.45);
+                            armor -= abs;
+                            dmg -= abs;
+                          }
+                          hp -= dmg;
+                          hitMarker = 0.7;
+                          if (hp <= 0) _endMatch(false);
+                        } else if (otherBot != null) {
+                          otherBot.hp -= bg.damage * 0.6;
+                          if (otherBot.hp <= 0) _killBot(otherBot, 'Bot ${b.id}');
+                        }
+                      }
+                    } else {
+                      b.reloadTimer = 75;
+                    }
+                  }
+                } else {
+                  // Roam toward zone
+                  b.aiTimer--;
+                  if (b.aiTimer <= 0) {
+                    b.aiTimer = 90 + rnd.nextInt(90);
+                    b.moveAngle = rnd.nextDouble() * math.pi * 2;
+                  }
+                  b.yaw = b.moveAngle;
+                  double nx = b.x + math.cos(b.moveAngle) * 0.09;
+                  double nz = b.z + math.sin(b.moveAngle) * 0.09;
+                  if (nx.abs() < worldRadius - 5 && nz.abs() < worldRadius - 5) {
+                    b.x = nx;
+                    b.z = nz;
+                  }
+                }
+
+                // Zone damage on bot
+                if (zoneDist > zoneR && elapsedSeconds % 30 == 0) {
+                  b.hp -= 6;
+                  if (b.hp <= 0) _killBot(b, 'الزون');
+                }
+              }
+            }
+
+            void _killBot(Bot3D b, String killer) {
+              if (!b.alive) return;
+              b.alive = false;
+              if (killer == 'أنت') {
+                kills++;
+                HapticFeedback.mediumImpact();
+              }
+              killFeed.insert(0, '$killer قضى على Bot#${b.id}');
+              if (killFeed.length > 4) killFeed.removeLast();
+
+              // Drop loot
+              loots.add(LootBox3D(b.x, b.z, 'ammo'));
+              if (rnd.nextBool()) loots.add(LootBox3D(b.x + 1.4, b.z, 'med'));
+              bots.remove(b);
+            }
+
+            void _pickup(LootBox3D l) {
+              l.taken = true;
+              if (l.kind == 'med') {
+                medkits++;
+                _addFloat(px, py + 2.2, pz, '+علاج', Colors.greenAccent);
+              } else if (l.kind == 'ammo') {
+                reserveAmmo += 60;
+                _addFloat(px, py + 2.2, pz, '+ذخيرة', Colors.amber);
+              } else if (l.kind == 'armor') {
+                armor = (armor + 45).clamp(0, 100);
+                _addFloat(px, py + 2.2, pz, '+درع', Colors.lightBlueAccent);
+              } else if (l.kind == 'm416') {
+                curWeapon = WeaponType.m416;
+                magAmmo = kGuns[curWeapon]!.magSize;
+                reserveAmmo += 60;
+                _addFloat(px, py + 2.2, pz, 'M416', const Color(0xFF81D4FA));
+              } else if (l.kind == 'ump45') {
+                curWeapon = WeaponType.ump45;
+                magAmmo = kGuns[curWeapon]!.magSize;
+                reserveAmmo += 60;
+                _addFloat(px, py + 2.2, pz, 'UMP45', Colors.amber);
+              } else if (l.kind == 'kar98k') {
+                curWeapon = WeaponType.kar98k;
+                magAmmo = kGuns[curWeapon]!.magSize;
+                reserveAmmo += 25;
+                _addFloat(px, py + 2.2, pz, 'Kar98K', const Color(0xFFFFD54F));
+              } else if (l.kind == 'shotgun') {
+                curWeapon = WeaponType.shotgun;
+                magAmmo = kGuns[curWeapon]!.magSize;
+                reserveAmmo += 30;
+                _addFloat(px, py + 2.2, pz, 'S686', Colors.orangeAccent);
+              }
+              HapticFeedback.lightImpact();
+            }
+
+            void _updateAirdrop() {
+              airdropTimer--;
+              if (airdropTimer <= 0 && airdropX == null) {
+                double ang = rnd.nextDouble() * math.pi * 2;
+                double dist = rnd.nextDouble() * zoneR * 0.6;
+                airdropX = zoneX + math.cos(ang) * dist;
+                airdropZ = zoneZ + math.sin(ang) * dist;
+                airdropLanded = true;
+                killFeed.insert(0, '🪂 نزل صندوق إمداد!');
+                if (killFeed.length > 4) killFeed.removeLast();
+              }
+              if (airdropX != null && !airdropOpened) {
+                if (_dist2D(px, pz, airdropX!, airdropZ!) < 4.5) {
+                  airdropOpened = true;
+                  curWeapon = WeaponType.m416;
+                  magAmmo = 35;
+                  reserveAmmo += 120;
+                  medkits += 2;
+                  armor = 100;
+                  hp = 100;
+                  _addFloat(px, py + 2.3, pz, 'إمداد كامل!', const Color(0xFFD4AF37));
+                }
+              }
+            }
+
+            void _endMatch(bool win) {
+              if (gameOver) return;
+              gameOver = true;
+              victory = win;
+              HapticFeedback.heavyImpact();
+            }
+
+            void _addFloat(double x, double y, double z, String text, Color color) {
+              dmgFloats.add(DamageFloat3D(x, y, z, text, color));
+            }
+
+            double _dist2D(double x1, double z1, double x2, double z2) {
+              double dx = x1 - x2;
+              double dz = z1 - z2;
+              return math.sqrt(dx * dx + dz * dz);
+            }
+
+            @override
+            void dispose() {
+              loop?.cancel();
+              super.dispose();
             }
 
             @override
             Widget build(BuildContext context) {
-              final net = r['net'] ?? 0;
+              final size = MediaQuery.of(context).size;
+              screenW = size.width;
+              screenH = size.height;
+              focal = (screenH * 0.95) / math.tan((camFov * math.pi / 180) / 2);
+
+              final gun = kGuns[curWeapon]!;
+              final outsideZone = _dist2D(px, pz, zoneX, zoneZ) > zoneR;
+
               return Scaffold(
-                backgroundColor: Colors.transparent,
-                appBar: AppBar(
-                  title: const Text('التقارير'),
-                  actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _load)],
-                ),
-                body: ListView(
+                backgroundColor: const Color(0xFF87CEEB),
+                body: Stack(
                   children: [
-                    _row('إجمالي المبيعات', '${(r['sales'] ?? 0).toStringAsFixed(2)} ج'),
-                    const Divider(color: Colors.white24),
-                    _row('تكلفة البضاعة المباعة', '${(r['cogs'] ?? 0).toStringAsFixed(2)} ج', color: Colors.white70),
-                    _row('الربح الإجمالي', '${(r['gross'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFF9CCC65)),
-                    const Divider(color: Colors.white24),
-                    _row('إجمالي المصروفات', '${(r['expenses'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFFF5252)),
-                    const Divider(color: Colors.white24),
-                    _row('صافي الربح', '${net.toStringAsFixed(2)} ج', color: net >= 0 ? const Color(0xFF9CCC65) : const Color(0xFFFF5252)),
-                    _row('نسبة الربح', '${(r['ratio'] ?? 0).toStringAsFixed(1)}%', color: const Color(0xFFD4AF37)),
-                    const Divider(color: Colors.white24),
-                    _row('قيمة المخزون الحالية', '${(r['inv'] ?? 0).toStringAsFixed(2)} ج', color: const Color(0xFFD4AF37)),
+                    // ================= 3D WORLD + TPP CHARACTER =================
+                    Positioned.fill(
+                      child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: (e) {
+                          if (e.localPosition.dx < screenW * 0.45) {
+                            if (!leftActive) {
+                              leftActive = true;
+                              leftStick = Offset.zero;
+                            }
+                          } else {
+                            rightLookDelta = Offset.zero;
+                          }
+                        },
+                        onPointerMove: (e) {
+                          if (e.localPosition.dx < screenW * 0.45 && leftActive) {
+                            // Joystick handled by gesture below as well
+                          }
+                        },
+                        child: CustomPaint(
+                          size: size,
+                          painter: World3DPainter(
+                            camPos: camPos,
+                            camYaw: camYaw,
+                            camPitch: camPitch,
+                            focal: focal,
+                            boxes: boxes,
+                            trees: trees,
+                            bots: bots,
+                            loots: loots,
+                            tracers: tracers,
+                            dmgFloats: dmgFloats,
+                            zoneX: zoneX,
+                            zoneZ: zoneZ,
+                            zoneR: zoneR,
+                            airdropX: airdropX,
+                            airdropZ: airdropZ,
+                            airdropOpened: airdropOpened,
+                            // Player TPP character parameters
+                            px: px,
+                            py: py,
+                            pz: pz,
+                            pYaw: camYaw,
+                            isADS: isADS,
+                            isCrouching: isCrouching,
+                            isProne: isProne,
+                            muzzleFlash: muzzleFlash,
+                            curWeapon: curWeapon,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Right-side swipe area for camera rotation
+                    Positioned(
+                      right: 0, top: 60, bottom: 110, width: screenW * 0.55,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onPanUpdate: (d) {
+                          rightLookDelta += d.delta;
+                        },
+                      ),
+                    ),
+
+                    // Left-side virtual joystick
+                    Positioned(
+                      bottom: 22, left: 22,
+                      child: GestureDetector(
+                        onPanStart: (_) => leftActive = true,
+                        onPanUpdate: (d) {
+                          Offset next = leftStick + d.delta;
+                          if (next.distance > 55) {
+                            next = next / next.distance * 55;
+                          }
+                          leftStick = next;
+                        },
+                        onPanEnd: (_) {
+                          leftStick = Offset.zero;
+                          leftActive = false;
+                        },
+                        child: Container(
+                          width: 128, height: 128,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.black.withAlpha(70),
+                            border: Border.all(color: Colors.white54, width: 2),
+                          ),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              const Icon(Icons.control_camera, color: Colors.white38, size: 42),
+                              Transform.translate(
+                                offset: leftStick,
+                                child: Container(
+                                  width: 48, height: 48,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.white.withAlpha(190),
+                                    border: Border.all(color: const Color(0xFFFFD600), width: 2),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Crosshair
+                    Center(
+                      child: CustomPaint(
+                        size: const Size(40, 40),
+                        painter: CrosshairPainter(
+                          isADS: isADS,
+                          hit: hitMarker > 0,
+                        ),
+                      ),
+                    ),
+
+                    // TOP HUD: Alive + Kills + Zone status
+                    Positioned(
+                      top: 10, left: screenW * 0.28,
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withAlpha(160),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFFFD600)),
+                            ),
+                            child: Text(
+                              'أحياء: $totalAlive   |   قتلات: $kills',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                          ),
+                          if (outsideZone) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(color: Colors.blue.shade800, borderRadius: BorderRadius.circular(6)),
+                              child: const Text('⚠️ خارج المنطقة الآمنة!', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // Minimap (Top Right)
+                    Positioned(
+                      top: 10, right: 12,
+                      child: CustomPaint(
+                        size: const Size(112, 112),
+                        painter: Minimap3DPainter(
+                          px: px, pz: pz, pYaw: camYaw,
+                          bots: bots,
+                          zoneX: zoneX, zoneZ: zoneZ, zoneR: zoneR,
+                          airdropX: airdropX, airdropZ: airdropZ, airdropOpened: airdropOpened,
+                          worldRadius: worldRadius,
+                        ),
+                      ),
+                    ),
+
+                    // TOP CENTER PAUSE
+                    Positioned(
+                      top: 10, left: screenW / 2 - 22,
+                      child: IconButton(
+                        onPressed: () => setState(() => paused = !paused),
+                        icon: Icon(paused ? Icons.play_arrow : Icons.pause, color: Colors.white),
+                        style: IconButton.styleFrom(backgroundColor: Colors.black45),
+                      ),
+                    ),
+
+                    // KILL FEED (Top Left)
+                    Positioned(
+                      top: 10, left: 14,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: killFeed
+                            .map((msg) => Text(
+                                  msg,
+                                  style: const TextStyle(color: Colors.white70, fontSize: 11, shadows: [Shadow(color: Colors.black, blurRadius: 3)]),
+                                ))
+                            .toList(),
+                      ),
+                    ),
+
+                    // HEALTH & ARMOR BARS (Bottom Center)
+                    Positioned(
+                      bottom: 12, left: screenW * 0.32,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              _hudBar('HP', hp, 100, Colors.greenAccent),
+                              const SizedBox(width: 8),
+                              _hudBar('درع', armor, 100, Colors.lightBlueAccent),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withAlpha(160),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: gun.tracerColor),
+                            ),
+                            child: Text(
+                              '${gun.name}   |   $magAmmo / $reserveAmmo',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
+                          ),
+                          if (reloadTimer > 0 || healTimer > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Text(
+                                reloadTimer > 0 ? 'جاري التعبئة...' : 'جاري العلاج...',
+                                style: const TextStyle(color: Color(0xFFFFD600), fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    // PUBG ACTION BUTTONS (Right side)
+                    Positioned(
+                      bottom: 16, right: 16,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          // Row: Scope ADS + Crouch + Prone + Jump
+                          Row(
+                            children: [
+                              _pubgBtn('سكوب', isADS ? const Color(0xFFFFD600) : Colors.black54, _toggleADS),
+                              const SizedBox(width: 8),
+                              _pubgBtn('قرفصاء', isCrouching ? const Color(0xFFFFD600) : Colors.black54, _toggleCrouch),
+                              const SizedBox(width: 8),
+                              _pubgBtn('إنبطاح', isProne ? const Color(0xFFFFD600) : Colors.black54, _toggleProne),
+                              const SizedBox(width: 8),
+                              _pubgBtn('قفز', Colors.black54, _jump),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          // Row: Heal + Reload + Fire
+                          Row(
+                            children: [
+                              _pubgBtn('علاج\n($medkits)', Colors.green.shade700, _useMedkit),
+                              const SizedBox(width: 8),
+                              _pubgBtn('تعبئة\n(${gun.name})', Colors.blueGrey.shade800, _startReload),
+                              const SizedBox(width: 10),
+                              GestureDetector(
+                                onTapDown: (_) => firing = true,
+                                onTapUp: (_) => firing = false,
+                                onTapCancel: () => firing = false,
+                                child: Container(
+                                  width: 74, height: 74,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: Colors.redAccent.withAlpha(220),
+                                    border: Border.all(color: const Color(0xFFFFD600), width: 3),
+                                  ),
+                                  child: const Icon(Icons.gps_fixed, color: Colors.white, size: 34),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // PAUSE OVERLAY
+                    if (paused && !gameOver)
+                      Container(
+                        color: Colors.black54,
+                        child: Center(
+                          child: ElevatedButton(
+                            onPressed: () => setState(() => paused = false),
+                            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD600), foregroundColor: Colors.black),
+                            child: const Text('استئناف', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                          ),
+                        ),
+                      ),
+
+                    // GAME OVER OVERLAY
+                    if (gameOver)
+                      Container(
+                        color: Colors.black.withAlpha(205),
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF161616),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: victory ? const Color(0xFFFFD600) : Colors.redAccent, width: 2),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  victory ? 'Winner Winner Chicken Dinner! 🍗' : 'انتهت المعركة! 💀',
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w900,
+                                    color: victory ? const Color(0xFFFFD600) : Colors.redAccent,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Text('القتلات: $kills', style: const TextStyle(color: Colors.white, fontSize: 18)),
+                                Text('الضرر الكلي: ${totalDamage.toInt()}', style: const TextStyle(color: Colors.white70, fontSize: 15)),
+                                const SizedBox(height: 18),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ElevatedButton(
+                                      onPressed: () => setState(() => _initMatch()),
+                                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFD600), foregroundColor: Colors.black),
+                                      child: const Text('العب تاني', style: TextStyle(fontWeight: FontWeight.bold)),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    OutlinedButton(
+                                      onPressed: () {
+                                        Navigator.pushReplacement(
+                                          context,
+                                          MaterialPageRoute(builder: (_) => const LobbyScreen()),
+                                        );
+                                      },
+                                      style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
+                                      child: const Text('اللوبي'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               );
             }
+
+            Widget _hudBar(String label, double val, double max, Color color) {
+              double pct = (val / max).clamp(0.0, 1.0);
+              return Container(
+                width: 105, height: 20,
+                decoration: BoxDecoration(
+                  color: Colors.black.withAlpha(160),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: color.withAlpha(180)),
+                ),
+                child: Stack(
+                  children: [
+                    FractionallySizedBox(
+                      widthFactor: pct,
+                      child: Container(
+                        decoration: BoxDecoration(color: color.withAlpha(160), borderRadius: BorderRadius.circular(5)),
+                      ),
+                    ),
+                    Center(
+                      child: Text('$label ${val.toInt()}', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            Widget _pubgBtn(String label, Color color, VoidCallback onTap) {
+              return GestureDetector(
+                onTap: onTap,
+                child: Container(
+                  width: 56, height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: color.withAlpha(190),
+                    border: Border.all(color: Colors.white38, width: 1.5),
+                  ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              );
+            }
           }
-          DART_EOF
 
-          flutter build apk --release
+          // ============================================================
+          // 3. 3D PROJECTION PAINTER (TPP WORLD + CHARACTER BACKVIEW)
+          // ============================================================
+          class CrosshairPainter extends CustomPainter {
+            final bool isADS;
+            final bool hit;
+            CrosshairPainter({required this.isADS, required this.hit});
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Ayman-Store-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+            @override
+            void paint(Canvas canvas, Size size) {
+              final c = Offset(size.width / 2, size.height / 2);
+              final paint = Paint()
+                ..color = hit ? Colors.redAccent : Colors.white
+                ..strokeWidth = 2.5
+                ..style = PaintingStyle.stroke;
+              double gap = isADS ? 4 : 8;
+              double len = isADS ? 8 : 12;
+              canvas.drawLine(c + Offset(-gap - len, 0), c + Offset(-gap, 0), paint);
+              canvas.drawLine(c + Offset(gap, 0), c + Offset(gap + len, 0), paint);
+              canvas.drawLine(c + Offset(0, -gap - len), c + Offset(0, -gap), paint);
+              canvas.drawLine(c + Offset(0, gap), c + Offset(0, gap + len), paint);
+              canvas.drawCircle(c, 1.5, Paint()..color = hit ? Colors.redAccent : Colors.white);
+            }
+
+            @override
+            bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+          }
+
+          class Minimap3DPainter extends CustomPainter {
+            final double px, pz, pYaw, zoneX, zoneZ, zoneR, worldRadius;
+            final List<Bot3D> bots;
+            final double? airdropX, airdropZ;
+            final bool airdropOpened;
+
+            Minimap3DPainter({
+              required this.px, required this.pz, required this.pYaw,
+              required this.bots,
+              required this.zoneX, required this.zoneZ, required this.zoneR,
+              required this.airdropX, required this.airdropZ, required this.airdropOpened,
+              required this.worldRadius,
+            });
+
+            @override
+            void paint(Canvas canvas, Size size) {
+              final rect = Rect.fromLTWH(0, 0, size.width, size.height);
+              canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(10)), Paint()..color = const Color(0xCC16221B));
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(rect, const Radius.circular(10)),
+                Paint()..color = const Color(0xFFFFD600)..style = PaintingStyle.stroke..strokeWidth = 1.5,
+              );
+
+              double scale = size.width / (worldRadius * 2.2);
+              Offset toMap(double wx, double wz) => Offset(
+                    size.width / 2 + wx * scale,
+                    size.height / 2 + wz * scale,
+                  );
+
+              // Safe zone circle
+              Offset zc = toMap(zoneX, zoneZ);
+              canvas.drawCircle(zc, zoneR * scale, Paint()..color = Colors.cyanAccent.withAlpha(40));
+              canvas.drawCircle(zc, zoneR * scale, Paint()..color = Colors.cyanAccent..style = PaintingStyle.stroke..strokeWidth = 1.5);
+
+              // Nearby bots
+              for (final b in bots) {
+                if ((b.x - px).abs() < 85 && (b.z - pz).abs() < 85) {
+                  Offset bp = toMap(b.x, b.z);
+                  canvas.drawCircle(bp, 2.8, Paint()..color = Colors.redAccent);
+                }
+              }
+
+              // Airdrop
+              if (airdropX != null && !airdropOpened) {
+                canvas.drawCircle(toMap(airdropX!, airdropZ!), 4, Paint()..color = Colors.amber);
+              }
+
+              // Player arrow
+              Offset pp = toMap(px, pz);
+              canvas.save();
+              canvas.translate(pp.dx, pp.dy);
+              canvas.rotate(pYaw + math.pi / 2);
+              canvas.drawPath(
+                Path()
+                  ..moveTo(0, -6)
+                  ..lineTo(4.5, 5)
+                  ..lineTo(-4.5, 5)
+                  ..close(),
+                Paint()..color = Colors.white,
+              );
+              canvas.restore();
+            }
+
+            @override
+            bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
+          }
+
+          class World3DPainter extends CustomPainter {
+            final Vec3 camPos;
+            final double camYaw, camPitch, focal;
+            final List<Box3D> boxes;
+            final List<Tree3D> trees;
+            final List<Bot3D> bots;
+            final List<LootBox3D> loots;
+            final List<Tracer3D> tracers;
+            final List<DamageFloat3D> dmgFloats;
+            final double zoneX, zoneZ, zoneR;
+            final double? airdropX, airdropZ;
+            final bool airdropOpened;
+
+            // Player TPP parameters
+            final double px, py, pz, pYaw, muzzleFlash;
+            final bool isADS, isCrouching, isProne;
+            final WeaponType curWeapon;
+
+            World3DPainter({
+              required this.camPos, required this.camYaw, required this.camPitch, required this.focal,
+              required this.boxes, required this.trees, required this.bots, required this.loots,
+              required this.tracers, required this.dmgFloats,
+              required this.zoneX, required this.zoneZ, required this.zoneR,
+              required this.airdropX, required this.airdropZ, required this.airdropOpened,
+              required this.px, required this.py, required this.pz, required this.pYaw,
+              required this.isADS, required this.isCrouching, required this.isProne,
+              required this.muzzleFlash, required this.curWeapon,
+            });
+
+            // Transform world (wx, wy, wz) to camera space (rx right, ry up, rz depth)
+            Vec3 _toCam(double wx, double wy, double wz) {
+              double dx = wx - camPos.x;
+              double dy = wy - camPos.y;
+              double dz = wz - camPos.z;
+
+              double cosY = math.cos(-camYaw);
+              double sinY = math.sin(-camYaw);
+              double rx = dx * cosY - dz * sinY;
+              double rz = dx * sinY + dz * cosY;
+              double ry = dy;
+
+              double cosP = math.cos(-camPitch);
+              double sinP = math.sin(-camPitch);
+              double ry2 = ry * cosP - rz * sinP;
+              double rz2 = ry * sinP + rz * cosP;
+
+              return Vec3(rx, ry2, rz2);
+            }
+
+            Offset _project(Vec3 c, Size size) {
+              double sx = size.width / 2 + (c.x / c.z) * focal;
+              double sy = size.height / 2 - (c.y / c.z) * focal;
+              return Offset(sx, sy);
+            }
+
+            @override
+            void paint(Canvas canvas, Size size) {
+              final w = size.width;
+              final h = size.height;
+
+              // Horizon based on camPitch
+              double horizonY = h / 2 + camPitch * focal * 1.1;
+              horizonY = horizonY.clamp(h * 0.15, h * 0.85);
+
+              // Sky gradient
+              final skyRect = Rect.fromLTWH(0, 0, w, horizonY);
+              canvas.drawRect(
+                skyRect,
+                Paint()
+                  ..shader = const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF1E3C72), Color(0xFF4A8FE7), Color(0xFFB3E5FC)],
+                  ).createShader(skyRect),
+              );
+
+              // Ground
+              final groundRect = Rect.fromLTWH(0, horizonY, w, h - horizonY);
+              canvas.drawRect(
+                groundRect,
+                Paint()
+                  ..shader = const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF4E6E58), Color(0xFF2E4A36), Color(0xFF1B2E20)],
+                  ).createShader(groundRect),
+              );
+
+              // Ground grid lines (3D projected)
+              final gridPaint = Paint()..color = Colors.white.withAlpha(28)..strokeWidth = 1.2;
+              for (int i = -14; i <= 14; i++) {
+                double gx = (camPos.x.round() ~/ 10) * 10.0 + i * 10.0;
+                Vec3 a = _toCam(gx, 0, camPos.z + 3);
+                Vec3 b = _toCam(gx, 0, camPos.z + 110);
+                if (a.z > 1 && b.z > 1) {
+                  canvas.drawLine(_project(a, size), _project(b, size), gridPaint);
+                }
+              }
+              for (int j = 0; j < 12; j++) {
+                double gz = (camPos.z.round() ~/ 10) * 10.0 + j * 10.0;
+                Vec3 a = _toCam(camPos.x - 80, 0, gz);
+                Vec3 b = _toCam(camPos.x + 80, 0, gz);
+                if (a.z > 1 && b.z > 1) {
+                  canvas.drawLine(_project(a, size), _project(b, size), gridPaint);
+                }
+              }
+
+              // Blue Zone wall ring (projected segments)
+              final zonePaint = Paint()..color = const Color(0x5500E5FF)..strokeWidth = 3;
+              int segs = 48;
+              for (int i = 0; i < segs; i++) {
+                double a1 = i / segs * math.pi * 2;
+                double a2 = (i + 1) / segs * math.pi * 2;
+                double x1 = zoneX + math.cos(a1) * zoneR;
+                double z1 = zoneZ + math.sin(a1) * zoneR;
+                double x2 = zoneX + math.cos(a2) * zoneR;
+                double z2 = zoneZ + math.sin(a2) * zoneR;
+                Vec3 c1 = _toCam(x1, 0, z1);
+                Vec3 c1Top = _toCam(x1, 18, z1);
+                Vec3 c2 = _toCam(x2, 0, z2);
+                Vec3 c2Top = _toCam(x2, 18, z2);
+                if (c1.z > 1.2 && c2.z > 1.2 && c1Top.z > 1.2 && c2Top.z > 1.2) {
+                  Path wall = Path()
+                    ..moveTo(_project(c1, size).dx, _project(c1, size).dy)
+                    ..lineTo(_project(c1Top, size).dx, _project(c1Top, size).dy)
+                    ..lineTo(_project(c2Top, size).dx, _project(c2Top, size).dy)
+                    ..lineTo(_project(c2, size).dx, _project(c2, size).dy)
+                    ..close();
+                  canvas.drawPath(wall, zonePaint);
+                }
+              }
+
+              // Collect render items for depth sorting
+              final List<Map<String, dynamic>> renderList = [];
+
+              for (final b in boxes) {
+                Vec3 c = _toCam(b.x, b.h / 2, b.z);
+                if (c.z > 0.8) renderList.add({'type': 'box', 'depth': c.z, 'obj': b});
+              }
+              for (final t in trees) {
+                Vec3 c = _toCam(t.x, t.h / 2, t.z);
+                if (c.z > 0.8) renderList.add({'type': 'tree', 'depth': c.z, 'obj': t});
+              }
+              for (final b in bots) {
+                if (!b.alive) continue;
+                Vec3 c = _toCam(b.x, 1.0, b.z);
+                if (c.z > 0.8) renderList.add({'type': 'bot', 'depth': c.z, 'obj': b});
+              }
+              for (final l in loots) {
+                if (l.taken) continue;
+                Vec3 c = _toCam(l.x, 0.4, l.z);
+                if (c.z > 0.8) renderList.add({'type': 'loot', 'depth': c.z, 'obj': l});
+              }
+              if (airdropX != null && !airdropOpened) {
+                Vec3 c = _toCam(airdropX!, 1.0, airdropZ!);
+                if (c.z > 0.8) renderList.add({'type': 'airdrop', 'depth': c.z});
+              }
+
+              // Sort far to near
+              renderList.sort((a, b) => (b['depth'] as double).compareTo(a['depth'] as double));
+
+              for (final item in renderList) {
+                final depth = item['depth'] as double;
+                if (depth > 125) continue;
+
+                if (item['type'] == 'box') {
+                  _drawBox3D(canvas, size, item['obj'] as Box3D, depth);
+                } else if (item['type'] == 'tree') {
+                  _drawTree3D(canvas, size, item['obj'] as Tree3D, depth);
+                } else if (item['type'] == 'bot') {
+                  _drawBot3D(canvas, size, item['obj'] as Bot3D, depth);
+                } else if (item['type'] == 'loot') {
+                  _drawLoot3D(canvas, size, item['obj'] as LootBox3D, depth);
+                } else if (item['type'] == 'airdrop') {
+                  _drawAirdrop3D(canvas, size, depth);
+                }
+              }
+
+              // Draw bullet tracers
+              for (final tr in tracers) {
+                Vec3 a = _toCam(tr.from.x, tr.from.y, tr.from.z);
+                Vec3 b = _toCam(tr.to.x, tr.to.y, tr.to.z);
+                if (a.z > 0.5 && b.z > 0.5) {
+                  canvas.drawLine(
+                    _project(a, size),
+                    _project(b, size),
+                    Paint()..color = tr.color..strokeWidth = 2.5,
+                  );
+                }
+              }
+
+              // Draw Floating Damage Numbers
+              for (final df in dmgFloats) {
+                Vec3 c = _toCam(df.x, df.y, df.z);
+                if (c.z > 1.0) {
+                  Offset pt = _project(c, size);
+                  final tp = TextPainter(
+                    text: TextSpan(
+                      text: df.text,
+                      style: TextStyle(
+                        color: df.color.withAlpha((df.life * 7).clamp(0, 255)),
+                        fontWeight: FontWeight.bold,
+                        fontSize: (16 / c.z * 8).clamp(11, 22),
+                      ),
+                    ),
+                    textDirection: TextDirection.ltr,
+                  )..layout();
+                  tp.paint(canvas, pt - Offset(tp.width / 2, tp.height / 2));
+                }
+              }
+
+              // ============ DRAW TPP PLAYER CHARACTER (BACK VIEW) ============
+              _drawPlayerBackTPP(canvas, size);
+            }
+
+            void _drawBox3D(Canvas canvas, Size size, Box3D b, double depth) {
+              double hw = b.w / 2, hd = b.d / 2, h = b.h;
+              // 8 corners
+              List<Vec3> corners = [
+                _toCam(b.x - hw, 0, b.z - hd),
+                _toCam(b.x + hw, 0, b.z - hd),
+                _toCam(b.x + hw, 0, b.z + hd),
+                _toCam(b.x - hw, 0, b.z + hd),
+                _toCam(b.x - hw, h, b.z - hd),
+                _toCam(b.x + hw, h, b.z - hd),
+                _toCam(b.x + hw, h, b.z + hd),
+                _toCam(b.x - hw, h, b.z + hd),
+              ];
+
+              final faces = [
+                [0, 1, 5, 4],
+                [1, 2, 6, 5],
+                [2, 3, 7, 6],
+                [3, 0, 4, 7],
+                [4, 5, 6, 7],
+              ];
+
+              double shadeBase = (1.0 - depth / 95.0).clamp(0.25, 1.0);
+
+              for (int fIdx = 0; fIdx < faces.length; fIdx++) {
+                final f = faces[fIdx];
+                final pts = f.map((i) => corners[i]).toList();
+                if (pts.any((p) => p.z <= 0.35)) continue; // simple near clip
+
+                double avgZ = pts.fold(0.0, (s, p) => s + p.z) / pts.length;
+                Path path = Path();
+                Offset p0 = _project(pts[0], size);
+                path.moveTo(p0.dx, p0.dy);
+                for (int i = 1; i < pts.length; i++) {
+                  Offset pi = _project(pts[i], size);
+                  path.lineTo(pi.dx, pi.dy);
+                }
+                path.close();
+
+                Color faceColor = b.type == 1 ? const Color(0xFFD4AF37) : b.color;
+                if (fIdx == 4) faceColor = Color.lerp(faceColor, Colors.white, 0.25)!;
+                if (fIdx % 2 == 1) faceColor = Color.lerp(faceColor, Colors.black, 0.18)!;
+                faceColor = Color.lerp(Colors.black, faceColor, shadeBase)!;
+
+                canvas.drawPath(path, Paint()..color = faceColor);
+                canvas.drawPath(
+                  path,
+                  Paint()
+                    ..color = Colors.black.withAlpha((60 * shadeBase).toInt())
+                    ..style = PaintingStyle.stroke
+                    ..strokeWidth = 1,
+                );
+                // Window/door detail on building
+                if (b.type == 0 && fIdx < 4 && avgZ < 65) {
+                  // subtle window line
+                  Offset pMid1 = Offset.lerp(_project(pts[0], size), _project(pts[1], size), 0.35)!;
+                  Offset pMid2 = Offset.lerp(_project(pts[3], size), _project(pts[2], size), 0.35)!;
+                  Offset pMid3 = Offset.lerp(_project(pts[3], size), _project(pts[2], size), 0.65)!;
+                  Offset pMid4 = Offset.lerp(_project(pts[0], size), _project(pts[1], size), 0.65)!;
+                  canvas.drawRect(
+                    Rect.fromPoints(pMid1, pMid3),
+                    Paint()..color = Colors.black38,
+                  );
+                  canvas.drawLine(pMid2, pMid4, Paint()..color = Colors.white24..strokeWidth = 1);
+                }
+              }
+            }
+
+            void _drawTree3D(Canvas canvas, Size size, Tree3D t, double depth) {
+              Vec3 base = _toCam(t.x, 0, t.z);
+              Vec3 top = _toCam(t.x, t.h, t.z);
+              if (base.z <= 1.2 || top.z <= 1.2) return;
+
+              Offset pb = _project(base, size);
+              Offset pt = _project(top, size);
+              double scale = focal / base.z;
+              double trunkW = (t.r * 0.35) * scale;
+              double crownR = t.r * scale * 1.1;
+
+              // Trunk
+              canvas.drawRect(
+                Rect.fromLTRB(pb.dx - trunkW / 2, pb.dy - (pb.dy - pt.dy) * 0.45, pb.dx + trunkW / 2, pb.dy),
+                Paint()..color = const Color(0xFF5D4037),
+              );
+              // Foliage
+              Offset crownCenter = Offset(pb.dx, pt.dy + (pb.dy - pt.dy) * 0.28);
+              canvas.drawCircle(crownCenter, crownR, Paint()..color = const Color(0xFF2E7D32));
+              canvas.drawCircle(crownCenter.translate(-crownR * 0.22, -crownR * 0.18), crownR * 0.65, Paint()..color = const Color(0xFF43A047));
+            }
+
+            void _drawBot3D(Canvas canvas, Size size, Bot3D b, double depth) {
+              Vec3 base = _toCam(b.x, 0, b.z);
+              if (base.z <= 1.2) return;
+
+              Offset pb = _project(base, size);
+              double scale = focal / base.z;
+              double charH = 1.85 * scale;
+              double charW = 0.72 * scale;
+
+              // Shadow
+              canvas.drawOval(
+                Rect.fromCenter(center: pb, width: charW * 1.4, height: charW * 0.45),
+                Paint()..color = Colors.black38,
+              );
+
+              Rect bodyRect = Rect.fromLTRB(pb.dx - charW / 2, pb.dy - charH, pb.dx + charW / 2, pb.dy);
+              // Bot body (enemy red/dark gear)
+              canvas.drawRRect(
+                RRect.fromRectAndRadius(bodyRect, Radius.circular(charW * 0.15)),
+                Paint()..color = b.flash ? Colors.white : const Color(0xFFB71C1C),
+              );
+              // Helmet/Head
+              canvas.drawCircle(
+                Offset(pb.dx, bodyRect.top + charH * 0.15),
+                charW * 0.24,
+                Paint()..color = const Color(0xFF37474F),
+              );
+              // Gun
+              canvas.drawRect(
+                Rect.fromLTWH(pb.dx - charW * 0.1, bodyRect.top + charH * 0.35, charW * 1.1, charH * 0.08),
+                Paint()..color = Colors.black87,
+              );
+              // HP bar above head
+              double hpPct = (b.hp / b.maxHp).clamp(0.0, 1.0);
+              double barW = math.max(28, charW * 1.1);
+              Rect hpBg = Rect.fromLTWH(pb.dx - barW / 2, bodyRect.top - 12, barW, 4.5);
+              canvas.drawRect(hpBg, Paint()..color = Colors.black54);
+              canvas.drawRect(Rect.fromLTWH(hpBg.left, hpBg.top, barW * hpPct, 4.5), Paint()..color = Colors.redAccent);
+            }
+
+            void _drawLoot3D(Canvas canvas, Size size, LootBox3D l, double depth) {
+              Vec3 c = _toCam(l.x, 0.35, l.z);
+              if (c.z <= 1.2) return;
+              Offset pt = _project(c, size);
+              double scale = (focal / c.z) * 0.035;
+              Color color = Colors.greenAccent;
+              if (l.kind == 'ammo') color = Colors.amber;
+              if (l.kind == 'armor') color = Colors.lightBlueAccent;
+              if (l.kind == 'm416') color = const Color(0xFF81D4FA);
+              if (l.kind == 'ump45') color = const Color(0xFFFFD54F);
+              if (l.kind == 'kar98k') color = const Color(0xFFD4AF37);
+
+              double r = (24 * scale).clamp(8.0, 28.0);
+              canvas.drawCircle(pt, r, Paint()..color = color.withAlpha(160));
+              canvas.drawCircle(pt, r * 0.55, Paint()..color = color);
+            }
+
+            void _drawAirdrop3D(Canvas canvas, Size size, double depth) {
+              if (airdropX == null || airdropZ == null) return;
+              Vec3 c = _toCam(airdropX!, 1.0, airdropZ!);
+              if (c.z <= 1.2) return;
+              Offset pt = _project(c, size);
+              double scale = focal / c.z;
+              double s = (1.2 * scale).clamp(18.0, 90.0);
+              // Red/Blue supply crate
