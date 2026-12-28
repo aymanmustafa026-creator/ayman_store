@@ -36,6 +36,28 @@ jobs:
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/><application|' android/app/src/main/AndroidManifest.xml
           mkdir -p lib/screens
 
+          # تحديث Kotlin و Android SDK عشان مكتبة الصور تشتغل
+          if [ -f android/build.gradle ]; then
+            sed -i "s/ext.kotlin_version = '.*'/ext.kotlin_version = '2.0.21'/" android/build.gradle
+          fi
+          if [ -f android/settings.gradle ]; then
+            sed -i 's/id "org.jetbrains.kotlin.android" version ".*"/id "org.jetbrains.kotlin.android" version "2.0.21" apply false/' android/settings.gradle
+            sed -i 's/id "com.android.application" version ".*"/id "com.android.application" version "8.1.0" apply false/' android/settings.gradle
+          fi
+          if [ -f android/settings.gradle.kts ]; then
+            sed -i 's/id("org.jetbrains.kotlin.android") version ".*"/id("org.jetbrains.kotlin.android") version "2.0.21" apply false/' android/settings.gradle.kts
+            sed -i 's/id("com.android.application") version ".*"/id("com.android.application") version "8.1.0" apply false/' android/settings.gradle.kts
+          fi
+          for f in android/app/build.gradle android/app/build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 35/' "$f"
+              sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 35/' "$f"
+              sed -i 's/compileSdkVersion [0-9]*/compileSdkVersion 35/' "$f"
+              sed -i 's/compileSdk [0-9]*/compileSdk = 35/' "$f"
+            fi
+          done
+
+          # تحويل الصورة المرفوعة إلى أيقونة للتطبيق
           LOGO=$(find . -maxdepth 1 -type f \( -iname "*.png" -o -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.webp" \) | head -n 1)
           if [ -n "$LOGO" ]; then
             echo "Using logo: $LOGO"
